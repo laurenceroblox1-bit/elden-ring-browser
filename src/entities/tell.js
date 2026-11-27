@@ -18,7 +18,8 @@ export function updateTell(actor, dt, lead, parry) {
   if (lead > 0 && lead < WINDOW) {
     if (!actor.told) {
       actor.told = true;
-      g.material.color.setHex(parry ? 0xffe08a : 0xff5a3a);
+      const cb = actor.game.settings?.get('cbTells');
+      g.material.color.setHex(parry ? (cb ? 0x5ab0ff : 0xffe08a) : (cb ? 0xff9a20 : 0xff5a3a));
     }
     const k = 1 - lead / WINDOW;
     g.material.opacity = Math.sin(k * Math.PI) * 0.95;

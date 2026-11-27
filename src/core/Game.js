@@ -4,7 +4,12 @@ import { Trails, weaponReach, trailA, trailB } from '../effects/Trails.js';
 import { Chests } from '../systems/Chests.js';
 import { FEATS } from '../data/bestiary.js';
 import { AppearancePanel } from '../ui/AppearancePanel.js';
-import { applyLook, cleanLook, cloakHex } from '../models/look.js';
+import { SettingsPanel } from '../ui/SettingsPanel.js';
+import { PhotoMode } from '../ui/PhotoMode.js';
+import { Tutorial } from '../systems/Tutorial.js';
+import { Credits } from '../ui/Credits.js';
+import { Settings } from '../systems/Settings.js';
+import { applyLook, cleanLook, cloakHex, unlock } from '../models/look.js';
 import { Events } from './Events.js';
 import { Input } from './Input.js';
 import { AudioFx } from './Audio.js';
@@ -122,7 +127,7 @@ export class Game {
     this.debugViews = new DebugViews(this);
     // Full-screen menus that build their own DOM (the others live in HUD's template).
     this.net = new Net(this);
-    this.panels = { testmenu: new TestMenu(this.hud.root, this), map: new MapScreen(this.hud.root, this), multiplayer: new NetPanel(this.hud.root, this), shop: new ShopPanel(this.hud.root, this), appearance: new AppearancePanel(this.hud.root, this) };
+    this.panels = { testmenu: new TestMenu(this.hud.root, this), map: new MapScreen(this.hud.root, this), multiplayer: new NetPanel(this.hud.root, this), shop: new ShopPanel(this.hud.root, this), appearance: new AppearancePanel(this.hud.root, this), settings: new SettingsPanel(this.hud.root, this) };
     this.look = cleanLook(Save.pref('look'));
     applyLook(this.player.model, this.look);
     this.input.pad.onChange = (on, id) => this._onPad(on, id);
@@ -134,6 +139,11 @@ export class Game {
     addEventListener('resize', () => this.resize());
     this.setQuality(this.quality);
     this.setStyle(Save.pref('style') ?? 'clean');
+    this.settings = new Settings(this);
+    this.settings.apply();
+    this.photo = new PhotoMode(this.hud.root, this);
+    this.tutorial = new Tutorial(this.hud.root, this);
+    this.credits = new Credits(this.hud.root, this);
 
     // Title backdrop: the first shrine, lit, with the Unbound standing by it.
     this.world.shrines.get('firstlight').lit = true;
@@ -267,7 +277,8 @@ export class Game {
     this.hud.banner('Ashen Vale', 'The Shrine of First Light', 'area', 4200);
     this.zone = 'firstlight';
     this.after(1.5, () => this.quests.start('warden'));
-    this.after(4.5, () => this.hud.toast('Kindle the lantern beside you with E. Press J for your journal.'));
+    if (this.settings.get('tutorial')) this.after(1.0, () => this.tutorial.start());
+    else this.after(4.5, () => this.hud.toast('Kindle the lantern beside you with E. Press J for your journal.'));
     this.save();
   }
 
@@ -342,13 +353,14 @@ export class Game {
           <li><b>${st.discovered.length}</b><span>places found</span></li>
         </ul>
         <p class="ending-ngp">Or begin Journey ${(st.journey ?? 1) + 1}: the Vale wakes again, every foe and great one with it, tougher and richer in ash. You keep your strength, your gear and your ash.</p>
-        <div class="test-btns"><button class="btn primary ending-go">Keep exploring</button><button class="btn ending-ngplus">Begin Journey ${(st.journey ?? 1) + 1}</button></div>
+        <div class="test-btns"><button class="btn primary ending-go">Keep exploring</button><button class="btn ending-ngplus">Begin Journey ${(st.journey ?? 1) + 1}</button><button class="btn ending-credits">Credits</button></div>
       </div>`;
     this.hud.root.appendChild(el);
     this.input.exitLock?.();
     const close = () => { el.remove(); if (this.mode === 'playing' && !this.input.usingPad) this.input.requestLock?.(); };
     el.querySelector('.ending-go').addEventListener('click', close);
     el.querySelector('.ending-ngplus').addEventListener('click', () => { el.remove(); this.newGamePlus(); });
+    el.querySelector('.ending-credits').addEventListener('click', () => this.credits.show());
     this.audio.play('victory');
   }
 
@@ -1052,7 +1064,7 @@ export class Game {
     if (!this.modal) this.openModal('pause', false);
   }
 
-  _modalKeys() {
+  _modalKeys(dt) {
     const i = this.input;
     const hadModal = !!this.modal;
     const root = this.modal ? this._menuRoot() : null;
@@ -1071,6 +1083,8 @@ export class Game {
       case 'multiplayer': shut('multiplayer', 'pause', 'back'); break;
       case 'shop': shut('interact', 'pause', 'back'); break;
       case 'appearance': shut('pause', 'back'); break;
+      case 'settings': if (!this.panels.settings.listening) shut('pause', 'back'); break;
+      case 'photo': this.photo.update(dt); break;
       case null:
         if (i.pressed('pause')) this.openModal('pause', true);
         else if (i.pressed('journal')) this.openModal('journal');
@@ -1080,6 +1094,7 @@ export class Game {
         else if (i.pressed('multiplayer')) this.openMenu('multiplayer');
         else if (i.pressed('chat')) this.panels.multiplayer.openChat();
         else if (i.pressed('ping')) this.pingAhead();
+        else if (i.pressed('photo')) this.photo.enter();
         break;
     }
     // The key that closes a menu or dialogue must not also act in the world this frame.
@@ -1128,7 +1143,7 @@ export class Game {
     const coop = this.net.coop;
     for (const e of this.enemies) {
       if (e.netPuppet) coop.updatePuppet(e, dt); // another player's game runs it
-      else if (!(coop.nearestDist(e) > THINK_DIST && e.state === 'idle')) e.update(dt);
+      else if (!(coop.nearestDist(e) > THINK_DIST && e.state === 'idle')) e.update(dt * (this.settings?.get('assist') && !e.ally ? 0.8 : 1));
       if (e.squashT > 0 || e.squashing) this._squash(e, dt);
       if (e.shown !== undefined) continue;
       const far = Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > DRAW_DIST;
@@ -1164,7 +1179,7 @@ export class Game {
     i.pad.menu = !!(this.modal && this._menuRoot());
     i.poll();
     this._padModeSync();
-    this._modalKeys();
+    this._modalKeys(dt);
     if (this.debugViews.free && !this.modal) {
       // Free camera (test menu): the world runs on, the player stands still, the camera flies.
       if (!this.cheats.freeze) {
@@ -1224,13 +1239,14 @@ export class Game {
       this._pickupFx(dt);
       this.chests.update(sdt);
       this._checkFeats(dt);
+      this.tutorial.update(dt);
       this._ambient(dt, this.player.pos);
       this._waypointCheck();
     } else if (this.modal === 'dialogue') {
       for (const n of this.npcs) n.update(dt); // whoever you're talking to turns to you and gestures
     }
     this._updatePings(dt);
-    this.cam.update(dt, !this.modal || this.modal === 'dialogue');
+    if (this.modal !== 'photo') this.cam.update(dt, !this.modal || this.modal === 'dialogue');
     this.debugViews.update(dt);
   }
 
@@ -1287,11 +1303,17 @@ export class Game {
     if ((this.featT = (this.featT ?? 0) - dt) > 0) return;
     this.featT = 2;
     const st = this.state, got = (st.feats ??= []);
-    for (const [id, name, how, test] of FEATS) {
+    for (const [id, name, how, test, reward] of FEATS) {
       if (got.includes(id) || !test(st)) continue;
       got.push(id);
       this.hud.toast(`Feat: ${name}. ${how}`, 'item');
       this.audio.play('bellSmall');
+      if (reward?.ash) this.addAsh(reward.ash);
+      const unlocks = ['cloak', 'armour', 'ornament'].filter((k) => reward?.[k]);
+      if (unlocks.length) {
+        unlock(id);
+        this.after(2.5, () => this.hud.toast(`Unlocked on the Appearance screen: a new ${unlocks.join(' and ')}.`, 'item'));
+      }
     }
   }
 
@@ -1774,9 +1796,9 @@ export class Game {
     for (const [code, z] of Object.entries(jumps)) if (i.justDown.has(code)) go(z.x + 3, z.z + 3);
     if (i.justDown.has('Digit7')) go(ARENA.x, ARENA.z + ARENA.r + 4);
     if (i.justDown.has('Digit0')) { this.player.god = !this.player.god; this.hud.toast(`God mode ${this.player.god ? 'on' : 'off'}`); }
-    if (i.justDown.has('KeyU')) { this.state.flags.horse = true; this.hud.toast('Wisp unlocked'); }
+    if (i.justDown.has('Digit8')) { this.state.flags.horse = true; this.hud.toast('Wisp unlocked'); }
     if (i.justDown.has('KeyK') && this.activeBoss) this.activeBoss.takeHit({ dmg: 9999, poise: 0, dirX: 0, dirZ: 1 });
-    if (i.justDown.has('KeyL')) { this.state.ash += 5000; }
+    if (i.justDown.has('Equal')) { this.state.ash += 5000; }
     if (i.justDown.has('Digit9')) { for (const id of ALL_GEAR) this.giveGear(id); }
   }
 }

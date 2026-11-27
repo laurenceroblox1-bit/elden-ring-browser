@@ -4,7 +4,7 @@ import * as THREE from '../lib/three.js';
 import { ITEMS } from '../data/items.js';
 import { WEAPONS, SHIELDS, speedLabel } from '../data/weapons.js';
 import { ARTS, RITES } from '../data/abilities.js';
-import { levelOf, levelCost } from '../systems/Save.js';
+import { levelOf, levelCost, Save, SLOTS as SAVE_SLOTS } from '../systems/Save.js';
 import { BESTIARY, FEATS } from '../data/bestiary.js';
 import { wrapAngle } from '../core/math.js';
 import { EnemyBars } from './EnemyBars.js';
@@ -108,6 +108,9 @@ const TEMPLATE = `
     <div class="menu">
       <button class="btn primary" id="btn-new">Begin a new journey</button>
       <button class="btn" id="btn-continue" hidden>Continue</button>
+      <button class="btn" id="btn-title-settings">Settings</button>
+      <button class="btn" id="btn-title-credits">Credits</button>
+      <div class="slot-row" role="radiogroup" aria-label="Save slot"></div>
     </div>
     <p class="device-note">Ashen Vale needs a keyboard and mouse, or a gamepad.</p>
   </div>
@@ -121,6 +124,7 @@ const TEMPLATE = `
       <button class="btn primary" id="btn-resume">Resume</button>
       <button class="btn" id="btn-equipment">Equipment</button>
       <button class="btn" id="btn-look">Appearance</button>
+      <button class="btn" id="btn-settings">Settings</button>
       <button class="btn" id="btn-map">Map</button>
       <button class="btn" id="btn-multiplayer">Multiplayer</button>
       <button class="btn" id="btn-quality"></button>
@@ -244,6 +248,16 @@ export class HUD {
       this.renderJournal();
     });
     $('#btn-look').addEventListener('click', () => game.openMenu('appearance'));
+    $('#btn-settings').addEventListener('click', () => game.openMenu('settings'));
+    $('#btn-title-settings').addEventListener('click', () => game.panels.settings.show());
+    $('#btn-title-credits').addEventListener('click', () => game.credits.show());
+    $('.slot-row').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-slot-n]');
+      if (!b) return;
+      Save.slot = +b.dataset.slotN;
+      game.audio.play('ui');
+      this.showTitle(!!Save.load());
+    });
     $('#btn-testmenu').addEventListener('click', () => game.openMenu('testmenu'));
     $('#btn-multiplayer').addEventListener('click', () => game.openMenu('multiplayer'));
     // One delegated handler for the whole equipment screen: slot tabs and gear rows carry data attributes.
@@ -278,6 +292,19 @@ export class HUD {
     this.el.title.hidden = false;
     this.$('#btn-continue').hidden = !hasSave;
     this.root.classList.add('at-title');
+    this.renderSlots();
+  }
+
+  // The save-slot picker on the title: each slot's level, journey and where it was left.
+  renderSlots() {
+    const row = this.$('.slot-row');
+    if (!row) return;
+    const cur = Save.slot;
+    row.innerHTML = Array.from({ length: SAVE_SLOTS }, (_, k) => {
+      const n = k + 1, sv = Save.peek(n);
+      const sub = sv ? `Level ${levelOf({ mind: 10, ...sv.stats })}${(sv.journey ?? 1) > 1 ? ` · Journey ${sv.journey}` : ''}` : 'Empty';
+      return `<button class="btn small slot${n === cur ? ' on' : ''}" data-slot-n="${n}" role="radio" aria-checked="${n === cur}"><b>Slot ${n}</b><span>${sub}</span></button>`;
+    }).join('');
   }
 
   hideTitle() {
@@ -362,7 +389,8 @@ export class HUD {
 
   _renderFeats(tabs) {
     const got = this.game.state.feats ?? [];
-    const rows = FEATS.map(([id, name, how]) => `<div class="feat${got.includes(id) ? ' got' : ''}"><b>${name}</b><span>${how}</span></div>`).join('');
+    const prize = (r) => [r?.ash && `${r.ash} ash`, r?.cloak && 'a cloak', r?.armour && 'an armour finish', r?.ornament && 'a helm ornament'].filter(Boolean).join(', ');
+    const rows = FEATS.map(([id, name, how, , reward]) => `<div class="feat${got.includes(id) ? ' got' : ''}"><b>${name}</b><span>${how}</span><span class="feat-prize">Reward: ${prize(reward)}</span></div>`).join('');
     this.$('.journal-body').innerHTML = `${tabs}<p class="jcount">${got.length} of ${FEATS.length}</p><div class="feats">${rows}</div>`;
   }
 
@@ -482,24 +510,50 @@ export class HUD {
 
   // ---------- dialogue ----------
 
+  // Lines type out a letter at a time with a little voice-blip, pitched by who is speaking.
   openDialogue(name, lines, onEnd) {
-    this.dlg = { lines, i: 0, onEnd };
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997;
+    this.dlg = { lines, i: 0, onEnd, shown: 0, pitch: 160 + (h % 9) * 28, blipT: 0 };
     this.el.dlg.hidden = false;
     this.el.dlgName.textContent = name;
-    this.el.dlgText.textContent = lines[0];
+    this.el.dlgText.textContent = '';
+  }
+
+  _typeDialogue(dt) {
+    const d = this.dlg;
+    if (!d) return;
+    const line = d.lines[d.i];
+    if (d.shown >= line.length) return;
+    const before = Math.floor(d.shown);
+    d.shown = Math.min(line.length, d.shown + dt * 60);
+    const now = Math.floor(d.shown);
+    if (now === before) return;
+    this.el.dlgText.textContent = line.slice(0, now);
+    if ((d.blipT -= now - before) <= 0 && /\w/.test(line[now - 1] ?? '')) {
+      d.blipT = 3;
+      this.game.audio.blip?.(d.pitch * (0.9 + Math.random() * 0.25));
+    }
   }
 
   advanceDialogue() {
     const d = this.dlg;
     if (!d) return;
+    // A press while the line is still typing finishes it first.
+    if (d.shown < d.lines[d.i].length) {
+      d.shown = d.lines[d.i].length;
+      this.el.dlgText.textContent = d.lines[d.i];
+      return;
+    }
     d.i++;
+    d.shown = 0;
     if (d.i >= d.lines.length) {
       this.el.dlg.hidden = true;
       this.dlg = null;
       d.onEnd?.();
       return;
     }
-    this.el.dlgText.textContent = d.lines[d.i];
+    this.el.dlgText.textContent = '';
     this.game.audio.play('ui');
   }
 
@@ -566,6 +620,7 @@ export class HUD {
 
   update(dt) {
     const g = this.game;
+    this._typeDialogue(dt);
     if (g.mode !== 'playing') {
       this.enemyBars?.clear();
       return;

@@ -2,6 +2,7 @@
 // Swap individual cues for recorded samples later by replacing the cases in play().
 export class AudioFx {
   constructor() {
+    this.vol = { master: 1, music: 1, sfx: 1, amb: 1 };
     this.ctx = null;
     this.muted = false;
     this.musicOn = false;
@@ -183,9 +184,9 @@ export class AudioFx {
     }
     const c = this.ctx;
     this.master = c.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.6;
+    this.master.gain.value = this.muted ? 0 : 0.6 * this.vol.master;
     this.master.connect(c.destination);
-    this.sfx = this._gain(1, this.master);
+    this.sfx = this._gain(this.vol.sfx, this.master);
     this.music = this._gain(0, this.master);
     this.amb = this._gain(0, this.master);
 
@@ -203,9 +204,26 @@ export class AudioFx {
     this.setRegion(r);
   }
 
+  // A soft voice-blip for a letter of dialogue.
+  blip(freq) {
+    if (!this.ctx || this.muted) return;
+    this._tone({ freq, to: freq * 0.92, type: 'triangle', dur: 0.05, gain: 0.035 });
+  }
+
+  // Volume sliders (Settings): 0..1 for each bus.
+  setVolumes(v) {
+    this.vol = { ...this.vol, ...v };
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(this.muted ? 0 : 0.6 * this.vol.master, t, 0.05);
+    this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
+    this.amb.gain.setTargetAtTime(0.16 * this.vol.amb, t, 0.2);
+    if (this.musicOn) this.music.gain.setTargetAtTime(0.5 * this.vol.music, t, 0.2);
+  }
+
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.6, this.ctx.currentTime, 0.05);
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.6 * this.vol.master, this.ctx.currentTime, 0.05);
   }
 
   _gain(v, dest) {
@@ -513,7 +531,7 @@ export class AudioFx {
     src.connect(f).connect(g).connect(this.amb);
     src.start();
     lfo.start();
-    this.amb.gain.setTargetAtTime(0.16, c.currentTime, 2);
+    this.amb.gain.setTargetAtTime(0.16 * this.vol.amb, c.currentTime, 2);
   }
 
   _startDrone() {
@@ -545,7 +563,7 @@ export class AudioFx {
     if (!this.ctx || (this.musicOn === on && this.musicStyle === style)) return;
     this.musicOn = on;
     this.musicStyle = style;
-    this.music.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, on ? 1.2 : 0.8);
+    this.music.gain.setTargetAtTime(on ? 0.5 * this.vol.music : 0, this.ctx.currentTime, on ? 1.2 : 0.8);
     clearInterval(this.tollTimer);
     if (!on) return;
     // Each boss has its own pulse: the Warden's low bell, winter's high chimes, the drake's war drums,

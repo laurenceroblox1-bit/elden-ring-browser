@@ -29,6 +29,7 @@ export class CameraRig {
   }
 
   shake(amount) {
+    amount *= this.shakeScale ?? 1;
     this.shakeAmp = Math.max(this.shakeAmp, amount);
     this.shakeT = 0.35;
   }
@@ -39,14 +40,14 @@ export class CameraRig {
     const p = g.player;
     if (controllable) {
       this.yaw -= input.mdx * this.sens;
-      this.pitch += input.mdy * this.sens;
+      this.pitch += input.mdy * this.sens * (this.invertY ? -1 : 1);
       if (input.held('camLeft')) this.yaw += 2.2 * dt;
       if (input.held('camRight')) this.yaw -= 2.2 * dt;
       if (input.held('camUp')) this.pitch -= 1.4 * dt;
       if (input.held('camDown')) this.pitch += 1.4 * dt;
       const look = input.look;
       this.yaw -= look.x * this.padYaw * dt;
-      this.pitch += look.y * this.padPitch * dt;
+      this.pitch += look.y * this.padPitch * dt * (this.invertY ? -1 : 1);
       this.zoom = clamp(this.zoom + input.wheel * 0.6, 3, 10);
     }
     const lock = g.lockTarget;
@@ -125,7 +126,8 @@ export class CameraRig {
     } else cam.lookAt(this.focus.x - ox * ahead, this.focus.y, this.focus.z - oz * ahead);
 
     const fast = p.sprinting || (p.mounted && g.horse.speed > 11);
-    const fov = damp(cam.fov, fast ? 67 : 60, 4, dt);
+    const base = this.fov ?? 60;
+    const fov = damp(cam.fov, fast ? base + 7 : base, 4, dt);
     if (Math.abs(fov - cam.fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

@@ -4,11 +4,32 @@ import { STARTING_WEAPON, WEAPONS } from '../data/weapons.js';
 import { ZONES } from '../data/world.js';
 
 const KEY = 'ashen-vale.save.v1';
+export const SLOTS = 3;
+// Slot 1 keeps the original key, so saves from before slots load as slot 1.
+const keyOf = (n) => (n === 1 ? KEY : `${KEY}.s${n}`);
 
 export const Save = {
+  // The save slot in use (a preference, so the title remembers it).
+  get slot() {
+    let n = 1;
+    try { n = JSON.parse(localStorage.getItem('ashen-vale.pref.slot')) ?? 1; } catch { /* default */ }
+    return n >= 1 && n <= SLOTS ? n : 1;
+  },
+  set slot(n) {
+    try { localStorage.setItem('ashen-vale.pref.slot', JSON.stringify(n)); } catch { /* not kept */ }
+  },
+  // Any slot's save, without switching to it (the slot picker's summaries).
+  peek(n) {
+    try {
+      const raw = localStorage.getItem(keyOf(n));
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
   load() {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(keyOf(this.slot));
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -16,7 +37,7 @@ export const Save = {
   },
   write(data) {
     try {
-      localStorage.setItem(KEY, JSON.stringify(data));
+      localStorage.setItem(keyOf(this.slot), JSON.stringify(data));
       return true;
     } catch {
       return false;
@@ -24,7 +45,7 @@ export const Save = {
   },
   clear() {
     try {
-      localStorage.removeItem(KEY);
+      localStorage.removeItem(keyOf(this.slot));
     } catch {
       /* nothing to clear */
     }

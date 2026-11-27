@@ -339,6 +339,8 @@ export const BIOME_SPAWNS = [
   { kind: 'ossuaryqueen', x: CHAPEL.x, z: CHAPEL.z - 6, yaw: 0 },
   // The Vale's old road, after dark.
   { kind: 'ashenrider', x: -10, z: 112, yaw: Math.PI },
+  // The tutorial's Training Knight, by the first shrine.
+  { kind: 'trainer', x: -12, z: 196, yaw: 2.6 },
   // Over the Western Moor.
   { kind: 'moth', x: -266, z: -156, yaw: 0.8 },
 ];

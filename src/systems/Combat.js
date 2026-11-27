@@ -96,10 +96,10 @@ export class Combat {
       dirX: len > 1e-3 ? dx / len : -target.forwardX, dirZ: len > 1e-3 ? dz / len : -target.forwardZ,
     };
     // New Game+: foes are tougher (your blows land for less) and hit harder.
-    const J = this.game.journeyMul;
-    if (J && h.dmg) {
-      if (attacker.team === 'player' && target.team !== 'player') h.dmg /= J.hp;
-      else if (attacker.team !== 'player' && target.team === 'player') h.dmg *= J.dmg;
+    const J = this.game.journeyMul, D = this.game.settings?.diff;
+    if (h.dmg) {
+      if (attacker.team === 'player' && target.team !== 'player') h.dmg *= (D?.you ?? 1) / (J?.hp ?? 1);
+      else if (attacker.team !== 'player' && target.team === 'player') h.dmg *= (D?.foes ?? 1) * (J?.dmg ?? 1);
     }
     if (attacker === this.game.player && this.game.cheats?.oneHit) h.dmg = 99999; // test menu
     // Multiplayer: an enemy another player's game is running. The blow goes to that game (net/Coop.js).

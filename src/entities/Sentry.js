@@ -17,6 +17,8 @@ const MOVES = {
 
 // Sentry-type foes: the Vale's hollow sentries, their captain, and Castle Dunmarrow's knights.
 const VARIANTS = {
+  // The tutorial's sparring partner by the first shrine: slow, sturdy, and his blows barely sting.
+  trainer: { tag: 'trainer', name: 'Training Knight', hp: 400, poise: 60, ash: 0, radius: 0.5, height: 2.0, lock: 1.45, speed: 0.6, dmg: 0.08, guard: 0.3, guardMax: 200, reach: 1.0, pace: 1.35, build: buildKnight },
   sentry: { tag: 'sentry', name: 'Hollow Sentry', hp: 62, poise: 22, ash: 70, radius: 0.45, height: 1.8, lock: 1.3, speed: 1, dmg: 1, guard: 0.35, guardMax: 55, reach: 1, pace: 1, build: () => buildSentry(false) },
   captain: { tag: 'sentry', name: 'Hollow Captain', hp: 170, poise: 45, ash: 260, radius: 0.55, height: 2.1, lock: 1.5, speed: 0.92, dmg: 1.4, guard: 0.5, guardMax: 90, reach: 1.12, pace: 0.85, build: () => buildSentry(true) },
   // The Drowned Coast's sailors: no shield, a long harpoon they mostly thrust with.

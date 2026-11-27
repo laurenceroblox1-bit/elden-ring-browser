@@ -30,6 +30,9 @@ export const BINDINGS = {
   emoteSit: ['KeyB'],
   emoteCheer: ['KeyT'],
   ping: ['KeyY'],
+  photo: ['KeyO'],
+  quick: ['KeyU'],
+  wheel: ['KeyL'],
   chat: ['Enter', 'NumpadEnter'],
   pause: ['Escape', 'KeyP', 'Pad9'], // Start
   back: ['Pad1'], // B closes menus

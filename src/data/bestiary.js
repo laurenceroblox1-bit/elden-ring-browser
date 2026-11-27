@@ -74,30 +74,31 @@ export const BESTIARY = [
   ]],
 ];
 
-// Feats: milestones, checked against the save now and then (Game._checkFeats). [id, name, how, test]
+// Feats: milestones, checked against the save now and then (Game._checkFeats). [id, name, how, test,
+// reward]: ash, and some unlock a cloak, armour finish or helm ornament on the Appearance screen.
 const lit = (s) => (s.shrinesLit ?? []).length;
 const kills = (s) => Object.values(s.kills ?? {}).reduce((a, b) => a + b, 0);
 const GREAT = ['ashmawDead', 'morrowDead', 'sylvaraDead', 'solkarDead', 'vaelorDead'];
 const ALL_BOSSES = ['corvelDead', 'lumoraDead', 'wardenDead', 'motherDead', 'trollDead', 'saelithDead', ...GREAT, 'bellDead', 'hornwoodDead', 'corundelDead', 'vesperineDead'];
 export const FEATS = [
-  ['firstlight', 'First Light', 'Kindle a lantern.', (s) => lit(s) >= 1],
-  ['lamplighter', 'Lamplighter', 'Kindle fifteen lanterns.', (s) => lit(s) >= 15],
-  ['warden', 'The Gate Opens', 'Defeat Odran, the Bell-Warden.', (s) => s.flags.wardenDead],
-  ['hunter', 'Hunter', 'Slay a hundred foes.', (s) => kills(s) >= 100],
-  ['slayer', 'Slayer', 'Slay five hundred foes.', (s) => kills(s) >= 500],
-  ['greatones', 'The Five Great Ones', 'Defeat Ashmaw, Morrow, Sylvara, Solkar and Vaelor.', (s) => GREAT.every((f) => s.flags[f])],
-  ['bell', 'The Bell Is Silent', 'Defeat the Bell-Ringer.', (s) => s.flags.bellDead],
-  ['allbosses', 'Bane of Great Foes', 'Defeat every great foe in the Vale and beyond.', (s) => ALL_BOSSES.every((f) => s.flags[f])],
-  ['smith', 'Master Smith', 'Raise a weapon to +5.', (s) => Object.values(s.upgrades ?? {}).some((n) => n >= 5)],
-  ['collector', 'Collector', 'Own thirty pieces of gear.', (s) => (s.gear?.owned ?? []).length >= 30],
-  ['explorer', 'Wayfarer', 'Find fifty named places.', (s) => (s.discovered ?? []).length >= 50],
-  ['chests', 'Treasure Hunter', 'Open ten chests.', (s) => (s.chests ?? []).length >= 10],
-  ['mimic', 'Not a Chest', 'Slay a mimic.', (s) => (s.kills?.mimic ?? 0) >= 1],
-  ['undercroft', 'Into the Dark', 'Go down into the Undercroft.', (s) => (s.discovered ?? []).includes('stairhall')],
-  ['backstab', 'From Behind', 'Land ten backstabs.', (s) => (s.tally?.backstabs ?? 0) >= 10],
-  ['parry', 'Turned Aside', 'Parry fifty blows.', (s) => (s.tally?.parries ?? 0) >= 50],
-  ['journey', 'Again', 'Begin a second journey.', (s) => (s.journey ?? 1) >= 2],
-  ['skeleton', 'Stay Down', 'Put a skeleton down for good.', (s) => (s.kills?.skeleton ?? 0) >= 1],
+  ['firstlight', 'First Light', 'Kindle a lantern.', (s) => lit(s) >= 1, { ash: 100 }],
+  ['lamplighter', 'Lamplighter', 'Kindle fifteen lanterns.', (s) => lit(s) >= 15, { ash: 1500, cloak: 'ember' }],
+  ['warden', 'The Gate Opens', 'Defeat Odran, the Bell-Warden.', (s) => s.flags.wardenDead, { ash: 800, armour: 'warden' }],
+  ['hunter', 'Hunter', 'Slay a hundred foes.', (s) => kills(s) >= 100, { ash: 1000, cloak: 'leaf' }],
+  ['slayer', 'Slayer', 'Slay five hundred foes.', (s) => kills(s) >= 500, { ash: 4000, ornament: 'flame' }],
+  ['greatones', 'The Five Great Ones', 'Defeat Ashmaw, Morrow, Sylvara, Solkar and Vaelor.', (s) => GREAT.every((f) => s.flags[f]), { ash: 5000, cloak: 'gold' }],
+  ['bell', 'The Bell Is Silent', 'Defeat the Bell-Ringer.', (s) => s.flags.bellDead, { ash: 5000, ornament: 'crown' }],
+  ['allbosses', 'Bane of Great Foes', 'Defeat every great foe in the Vale and beyond.', (s) => ALL_BOSSES.every((f) => s.flags[f]), { ash: 10000, cloak: 'void', armour: 'ashen' }],
+  ['smith', 'Master Smith', 'Raise a weapon to +5.', (s) => Object.values(s.upgrades ?? {}).some((n) => n >= 5), { ash: 2000, armour: 'forged' }],
+  ['collector', 'Collector', 'Own thirty pieces of gear.', (s) => (s.gear?.owned ?? []).length >= 30, { ash: 2500, ornament: 'feather' }],
+  ['explorer', 'Wayfarer', 'Find fifty named places.', (s) => (s.discovered ?? []).length >= 50, { ash: 2500, cloak: 'frost' }],
+  ['chests', 'Treasure Hunter', 'Open ten chests.', (s) => (s.chests ?? []).length >= 10, { ash: 2000, armour: 'crystal' }],
+  ['mimic', 'Not a Chest', 'Slay a mimic.', (s) => (s.kills?.mimic ?? 0) >= 1, { ash: 1000, ornament: 'teeth' }],
+  ['undercroft', 'Into the Dark', 'Go down into the Undercroft.', (s) => (s.discovered ?? []).includes('stairhall'), { ash: 800, ornament: 'skull' }],
+  ['backstab', 'From Behind', 'Land ten backstabs.', (s) => (s.tally?.backstabs ?? 0) >= 10, { ash: 1500, cloak: 'shadow' }],
+  ['parry', 'Turned Aside', 'Parry fifty blows.', (s) => (s.tally?.parries ?? 0) >= 50, { ash: 2500, ornament: 'mask' }],
+  ['journey', 'Again', 'Begin a second journey.', (s) => (s.journey ?? 1) >= 2, { ash: 3000, cloak: 'royalgold' }],
+  ['skeleton', 'Stay Down', 'Put a skeleton down for good.', (s) => (s.kills?.skeleton ?? 0) >= 1, { ash: 600 }],
 ];
 
 // Every boss flag for the bestiary's "felled" line.

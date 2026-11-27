@@ -56,6 +56,7 @@ Google Fonts fall back to system serif faces when offline.
 | N | Multiplayer: join a shared Vale, see who's there, read the chat |
 | Enter | Chat (when connected): Enter sends, Esc cancels |
 | Z / X / B / T | Emotes: wave, bow, sit (until you move), cheer. Other players see them |
+| O | Photo mode |
 | Y | Mark the spot you're looking at (or the foe you're locked on to). Other players see the mark in your cloak colour, on the ground and on their compass |
 | Esc / P | Pause (graphics quality and sound toggles are here) |
 | ` (backquote) | Test menu (also in the pause menu) |
@@ -366,6 +367,29 @@ are shut out (the `crypt` weather's `cave` setting). Four lights follow the torc
   many you've slain and what you've learned about it; unknown until you kill one) and *Feats* (eighteen
   milestones, from kindling your first lantern to felling every great foe, announced as you earn them).
 
+## Settings, saves and extras
+
+- **Save slots**: three, chosen on the title screen (each shows its level and journey). Slot 1 is the
+  save from before slots existed.
+- **Settings** (pause menu, or the title screen): mouse and gamepad look speed, invert Y, field of view,
+  screen shake, graphics and style, master, music, effects and ambience volume, **difficulty** (Story:
+  your blows hit 45% harder and foes' half as hard; Hard: 20% softer and 35% harder), tutorial hints,
+  and accessibility: larger text, **colour-blind tells** (blue for a parryable blow, orange for one to
+  roll) and **slower foes** (every foe at 80% speed). **Keys** can be rebound (click one, press the new
+  key; Escape cancels). All of it is kept in the browser across saves (`systems/Settings.js`).
+- **Photo mode** (O): the world freezes and the HUD hides. Mouse orbits, W A S D move the camera's
+  target, R and F raise and lower it, the wheel zooms, Z and X tilt, C cycles filters (warm, black and
+  white, old photograph, vivid, night), H hides the hints, Enter saves a PNG, O or Esc leaves.
+- **Tutorial**: a new journey walks you through moving, sprinting, rolling, attacking, locking on,
+  guarding, parrying, healing and kindling, one card at a time, with a Training Knight by the first
+  shrine to practise on (his blows barely sting). Turn it off in Settings.
+- **Dialogue** types out a letter at a time with a little voice for each speaker; a press finishes the
+  line, the next moves on.
+- **Credits**, from the ending card or the title screen.
+- **Feat rewards**: every feat pays ash, and most unlock something on the Appearance screen: seven new
+  cloaks, four armour finishes and six helm ornaments (ember plume, bell crown, long feather, mimic's
+  grin, skull crest, parrier's mask). Unlocks are kept for every save slot.
+
 ## Clean style and animation
 
 - **Style** (pause menu): *Clean* (the default) draws a thin dark outline round every silhouette (a
@@ -594,8 +618,8 @@ position; the test menu toggles it any time), plus these keys:
 | 1–6 | Teleport to First Light, Brannoc's camp, the ruins, the lake, the moor, the Gatehouse |
 | 7 | Teleport to the mist gate |
 | 0 | God mode |
-| U | Unlock Wisp |
-| L | Gain 5000 ash |
+| 8 | Unlock Wisp |
+| = | Gain 5000 ash |
 | K | Kill the boss you're fighting |
 | 9 | Give every weapon, shield and rite |
 
