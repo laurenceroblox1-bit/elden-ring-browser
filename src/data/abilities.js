@@ -38,7 +38,7 @@ export function aim(p, x, y, z, range = 30, cone = 0.35) {
 }
 
 // A point `ahead` metres in front of the player at `up` metres, plus the hand it would come from.
-function front(p, ahead, up) {
+export function front(p, ahead, up) {
   return { x: p.pos.x + p.forwardX * ahead, y: p.pos.y + up, z: p.pos.z + p.forwardZ * ahead };
 }
 
@@ -631,7 +631,7 @@ export const ARTS = {
 
 // ---------- rites ----------
 
-const CAST = [[0, 'rest'], [0.24, 'castGather'], [0.36, 'castThrust'], [0.55, 'castThrust'], [0.75, 'rest']];
+export const CAST = [[0, 'rest'], [0.24, 'castGather'], [0.36, 'castThrust'], [0.55, 'castThrust'], [0.75, 'rest']];
 const RAISE = [[0, 'rest'], [0.3, 'castRaise'], [0.62, 'castRaise'], [0.9, 'rest']];
 
 export const RITES = {

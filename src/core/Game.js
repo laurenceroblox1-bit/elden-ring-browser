@@ -49,13 +49,14 @@ import { MAX_LEVEL, upgradeCost, levelName } from '../data/smithing.js';
 // The weather each region brings with it; the Vale and the fen keep whatever the Vale has.
 const REGION_WEATHER = { rime: 'snow', cinder: 'cinders', coast: 'seamist', glow: 'spores', dunes: 'dunesun', storm: 'storm', bell: 'bellmist', amber: 'autumn', shard: 'glint', crypt: 'crypt' };
 import { LOOT, gearOf, ALL_GEAR } from '../data/loot.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPONS, LEGENDARY_DROPS } from '../data/weapons.js';
 import { glowSprite, mesh, ico, mat } from '../models/kit.js';
 import { buildGearDisplay } from '../models/weapons.js';
 import { ARMOUR, TALISMANS, TALENTS, CLASSES } from '../data/armour.js';
 import { ARMOUR_SLOTS, talentPoints } from '../systems/Build.js';
 import { applyArmour } from '../models/armour.js';
 import { Creator } from '../ui/Creator.js';
+import { Crafting } from '../systems/Crafting.js';
 
 const tmp = new THREE.Vector3();
 const SCREENS = new Set(['pause', 'journal', 'shrine', 'equipment']); // modals with their own HUD screen
@@ -150,6 +151,7 @@ export class Game {
     this.tutorial = new Tutorial(this.hud.root, this);
     this.credits = new Credits(this.hud.root, this);
     this.creator = new Creator(this.hud.root, this);
+    this.crafting = new Crafting(this);
     this.touch = new Touch(this.hud.root, this);
 
     // Title backdrop: the first shrine, lit, with the Unbound standing by it.
@@ -306,7 +308,7 @@ export class Game {
   // flasks; every foe and boss is back, tougher, and worth more ash; the quests start over.
   newGamePlus() {
     const old = this.state, st = newGameState();
-    for (const k of ['stats', 'ash', 'flasksMax', 'inventory', 'upgrades', 'gear', 'discovered']) st[k] = old[k];
+    for (const k of ['stats', 'ash', 'flasksMax', 'inventory', 'upgrades', 'gear', 'discovered', 'cls', 'name', 'talents', 'infusions', 'tears', 'focusSplit']) if (old[k] !== undefined) st[k] = old[k];
     st.flags.horse = !!old.flags.horse;
     st.flags.metTamsin = !!old.flags.metTamsin;
     st.journey = (old.journey ?? 1) + 1;
@@ -404,6 +406,7 @@ export class Game {
     STONES.forEach((st, i) => {
       if (!taken.includes(i)) this.spawnPickup('smithing_stone', st.x, st.z, () => taken.includes(i) || taken.push(i));
     });
+    this.crafting.enterWorld();
     if (st.remnant) this.spawnRemnant(st.remnant.x, st.remnant.z, st.remnant.amount);
     else this._removeRemnant();
     if (st.flags.wardenDead) {
@@ -744,7 +747,9 @@ export class Game {
     p.hp = p.maxHp;
     p.stamina = p.maxStamina;
     p.flasks = p.flasksMax;
+    p.focusFlasks = p.focusFlasksMax ?? 0;
     p.focus = p.maxFocus;
+    this.crafting.regrow();
     this.save();
     this.openModal('shrine', true);
     this.hud.openShrine(s);
@@ -955,6 +960,9 @@ export class Game {
       this.state.flags[b.flag] = true;
       this.events.emit('bossDefeated', b.bossId);
       if (b.reward?.gear) this.after(2.5, () => this.giveGear(b.reward.gear));
+      // Four of the great foes leave a legendary weapon behind (data/weapons.js).
+      const legend = LEGENDARY_DROPS[b.bossId];
+      if (legend) this.after(4.2, () => { if (this.giveGear(legend)) this.hud.banner('Legendary weapon', WEAPONS[legend].name, 'area', 4200); });
       b.onDefeated?.();
       this.weatherRegion = null; // the region's sky is worked out afresh (a beaten boss can change it)
       this.save();
@@ -1086,6 +1094,7 @@ export class Game {
 
   openModal(name, needsCursor = false) {
     this.modal = name;
+    this.hud.root.classList.add('modal-open'); // tutorial hints step aside
     if (needsCursor && this.input.locked) {
       this.expectUnlock = true;
       this.input.exitLock();
@@ -1115,6 +1124,7 @@ export class Game {
   closeModal() {
     const m = this.modal;
     this.modal = null;
+    this.hud.root.classList.remove('modal-open');
     if (SCREENS.has(m)) this.hud.showScreen(m, false);
     this.panels[m]?.hide();
     if (document.activeElement?.blur && this.hud.root.contains(document.activeElement)) document.activeElement.blur();
@@ -1341,6 +1351,7 @@ export class Game {
       this.chests.update(sdt);
       this._checkFeats(dt);
       this.tutorial.update(dt);
+      this.crafting.update(dt);
       this._ambient(dt, this.player.pos);
       this._waypointCheck();
     } else if (this.modal === 'dialogue') {

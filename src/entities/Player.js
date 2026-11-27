@@ -12,6 +12,7 @@ import { ARTS, RITES } from '../data/abilities.js';
 import { upgradeMult } from '../data/smithing.js';
 import { clamp, damp, dampK, dampAngle, yawTo, angleDiff, easeOut, easeInOut } from '../core/math.js';
 import { computeBuild, ROLLS } from '../systems/Build.js';
+import { INFUSIONS, tearMult } from '../data/consumables.js';
 
 // How much of a weapon's scaling comes from Strength and from Dexterity, by fighting style.
 const STANCE_SCALING = { great: [1, 0.25], maul: [1.1, 0.1], blade: [0.55, 0.8], spear: [0.6, 0.7], fangs: [0.2, 1.1] };
@@ -148,7 +149,12 @@ export class Player extends Actor {
 
   applyStats(stats, flasksMax) {
     this.statsRef = stats;
-    this.flasksMax = flasksMax;
+    // Some of the flasks may be set aside as focus flasks (shrine → Craft).
+    const split = Math.max(0, Math.min(this.game.state?.focusSplit ?? 0, flasksMax - 1));
+    this.flasksMax = flasksMax - split;
+    this.focusFlasksMax = split;
+    this.flasks = Math.min(this.flasks ?? this.flasksMax, this.flasksMax);
+    this.focusFlasks = Math.min(this.focusFlasks ?? split, split);
     this.refreshBuild();
   }
 
@@ -156,7 +162,10 @@ export class Player extends Actor {
   refreshBuild() {
     const stats = this.statsRef ?? {};
     const b = (this.build = computeBuild(this.game.state ?? { gear: {}, stats }));
-    const m = (this.mods = b.mods);
+    const m = (this.mods = { ...b.mods });
+    // Draughts and oils on top, while they last (addBuff).
+    for (const bf of this.buffs ?? []) for (const [k, v] of Object.entries(bf.mods)) m[k] = typeof v === 'number' ? (m[k] ?? 0) + v : v;
+    m.absorb = Math.min(0.75, m.absorb ?? 0);
     this.maxHp = 100 + ((stats.vigor ?? 10) - 10) * 9 + (m.hp ?? 0);
     this.maxStamina = 90 + ((stats.endurance ?? 10) - 10) * 6 + (m.stamina ?? 0);
     this.maxFocus = 60 + ((stats.mind ?? 10) - 10) * 6 + (m.focus ?? 0);
@@ -172,13 +181,23 @@ export class Player extends Actor {
   }
 
   // Strength and Dexterity scale each weapon by its own `scale`, in the mix its fighting style favours:
-  // greatswords and hammers lean on Strength, daggers on Dexterity, swords and spears on both.
+  // greatswords and hammers lean on Strength, daggers on Dexterity, swords and spears on both. An
+  // infusion (data/consumables.js) shifts the mix, can add Faith, and can trade damage for a status.
   _scaleDamage() {
     const st = this.statsRef ?? {};
-    const [sw, dw] = STANCE_SCALING[this.weapon?.stance] ?? [0.7, 0.5];
-    const stat = ((st.strength ?? 10) - 10) * sw + ((st.dexterity ?? 10) - 10) * dw;
+    const inf = this.infusion = INFUSIONS[this.game.state?.infusions?.[this.weaponId]] ?? null;
+    let [sw, dw] = STANCE_SCALING[this.weapon?.stance] ?? [0.7, 0.5];
+    if (inf) { sw *= inf.str ?? 1; dw *= inf.dex ?? 1; }
+    const stat = ((st.strength ?? 10) - 10) * sw + ((st.dexterity ?? 10) - 10) * dw + ((st.faith ?? 10) - 10) * (inf?.faith ?? 0);
     // Hessa's smithing adds its own share on top (data/smithing.js).
-    this.dmgMult = (1 + stat * 0.05 * (this.weapon?.scale ?? 1)) * upgradeMult(this.game.state?.upgrades?.[this.weaponId]) * (1 + (this.mods?.dmg ?? 0));
+    this.dmgMult = (1 + stat * 0.05 * (this.weapon?.scale ?? 1)) * upgradeMult(this.game.state?.upgrades?.[this.weaponId]) * (1 + (this.mods?.dmg ?? 0)) * (inf?.dmg ?? 1);
+  }
+
+  // A draught or oil: { id, t, max, mods }. The same id replaces the old one.
+  addBuff(b) {
+    this.buffs = (this.buffs ?? []).filter((x) => x.id !== b.id);
+    this.buffs.push(b);
+    this.refreshBuild();
   }
 
   // A blow's damage multiplier right now: heavy blows, and the last-stand bonus under a third of health.
@@ -214,6 +233,9 @@ export class Player extends Actor {
 
   respawn(x, z, yaw) {
     this.alive = true;
+    this.buffs = [];
+    this.focusFlasks = this.focusFlasksMax ?? 0;
+    if (this.statsRef) this.refreshBuild();
     this.frost = this.frostbite = 0;
     this.clearBurnPoison();
     this.hp = this.maxHp;
@@ -298,8 +320,13 @@ export class Player extends Actor {
     this.hitSet = new Set();
     this.swung = false;
     const st = 1 + (this.mods?.status ?? 0), W = WEAPONS[this.weaponId];
-    const sv = (v) => (v ? v * st : v);
-    this.hit = { dmg: def.dmg * this.dmgMult * this.hitMult(def.heavy), poise: def.poise, reach: def.reach, arc: def.arc, heavy: def.heavy, height: def.height, yawOffset: def.yawOffset, frost: sv(def.frost ?? W?.frost), burn: sv(def.burn ?? W?.burn), poison: sv(def.poison ?? W?.poison), bleed: sv(def.bleed ?? W?.bleed) };
+    // Status per blow: the move's or weapon's own, plus an infusion's, plus an oil's while it lasts.
+    const inf = this.infusion, oil = this.mods?.oil;
+    const sv = (k) => {
+      const v = (def[k] ?? W?.[k] ?? 0) + (inf?.[k] ?? 0) + (oil === k ? 22 : 0);
+      return v ? v * st : undefined;
+    };
+    this.hit = { dmg: def.dmg * this.dmgMult * this.hitMult(def.heavy), poise: def.poise, reach: def.reach, arc: def.arc, heavy: def.heavy, height: def.height, yawOffset: def.yawOffset, frost: sv('frost'), burn: sv('burn'), poison: sv('poison'), bleed: sv('bleed') };
     if (!this.mounted) {
       const lock = this.game.lockTarget;
       if (lock) this.yaw = yawTo(this.pos.x, this.pos.z, lock.pos.x, lock.pos.z);
@@ -488,7 +515,7 @@ export class Player extends Actor {
     const lock = this.game.lockTarget;
     if (lock) this.yaw = yawTo(this.pos.x, this.pos.z, lock.pos.x, lock.pos.z);
     else if (mi.mag > 0) this.yaw = Math.atan2(mi.x, mi.z);
-    this.game.events.emit(kind === 'art' ? 'weaponArt' : 'rite', def);
+    this.game.events.emit(kind === 'art' ? 'weaponArt' : kind === 'item' ? 'itemAct' : 'rite', def);
     return true;
   }
 
@@ -721,7 +748,7 @@ export class Player extends Actor {
     this._focusAndBuffs(dt);
     if ((this.poiseTimer -= dt) <= 0) this.poise = this.maxPoise;
     if (this.staminaDelay > 0) this.staminaDelay -= dt;
-    else if (!this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + 50 * dt * (this.state === 'guard' ? GUARD_REGEN : 1));
+    else if (!this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + 50 * dt * (this.state === 'guard' ? GUARD_REGEN : 1) * (1 + (this.mods?.staminaRegen ?? 0)));
 
     const mi = this.moveIntent();
     const lock = this.game.lockTarget;
@@ -781,6 +808,15 @@ export class Player extends Actor {
   // Focus creeps back, cooldowns run down, and the ward and mending tick.
   _focusAndBuffs(dt) {
     this.focus = Math.min(this.maxFocus, this.focus + (FOCUS_REGEN + (this.mods?.focusRegen ?? 0)) * dt);
+    if (this.buffs?.length) {
+      if (this.mods?.regen && this.alive) this.hp = Math.min(this.maxHp, this.hp + this.mods.regen * dt);
+      let gone = false;
+      for (const b of this.buffs) if ((b.t -= dt) <= 0) gone = true;
+      if (gone) {
+        this.buffs = this.buffs.filter((b) => b.t > 0);
+        this.refreshBuild();
+      }
+    }
     if (this.artCd > 0) this.artCd -= dt;
     if (this.riteCd > 0) this.riteCd -= dt;
     const g = this.game;
@@ -1010,7 +1046,7 @@ export class Player extends Actor {
     if (!this.healed && this.t >= 0.6) {
       this.healed = true;
       this.flasks--;
-      this.hp = Math.min(this.maxHp, this.hp + 60 * (1 + (this.mods?.heal ?? 0)) * (1 + ((this.statsRef?.faith ?? 10) - 10) * 0.01));
+      this.hp = Math.min(this.maxHp, this.hp + 60 * tearMult(this.game.state?.tears) * (1 + (this.mods?.heal ?? 0)) * (1 + ((this.statsRef?.faith ?? 10) - 10) * 0.01));
       this.game.audio.play('heal');
       this.game.particles.emit({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z, count: 24, speed: 1.2, up: 1.8, color: 0xe8d070, color2: 0xfff6c8, life: [0.6, 1.1], size: [0.06, 0.12], jitter: 0.4, drag: 1 });
     }

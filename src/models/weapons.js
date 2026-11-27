@@ -11,6 +11,7 @@ import { mat, mesh, box, cyl, cone, ico, group, glowSprite } from './kit.js';
 import { pose } from './pose.js';
 import { ARMOUR, TALISMANS } from '../data/armour.js';
 import { buildArmourDisplay, buildTalismanDisplay } from './armour.js';
+import { WEAPONS } from '../data/weapons.js';
 
 // ---------- materials ----------
 
@@ -407,6 +408,24 @@ const BUILD = {
     return { right: g };
   },
 };
+
+// Legendary weapons: their base weapon's model, lit from within in their own colour.
+for (const [id, w] of Object.entries(WEAPONS)) {
+  if (!w.legendary || BUILD[id]) continue;
+  BUILD[id] = () => {
+    const out = BUILD[w.base]();
+    const glow = (grp) => grp?.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = o.material.clone();
+      m.emissive = new THREE.Color(w.tint);
+      m.emissiveIntensity = Math.max(m.emissiveIntensity ?? 0, 0.45);
+      o.material = m;
+    });
+    glow(out.right);
+    glow(out.left);
+    return out;
+  };
+}
 
 const BUILD_SHIELD = {
   // Sunsteel Shield: a round shield of gilded steel with a lapis sun.

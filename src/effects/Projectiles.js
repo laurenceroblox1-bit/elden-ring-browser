@@ -12,6 +12,7 @@
 //   pierce    keep flying through targets (each is hit once) instead of bursting on the first
 //   hug       hold this height above the ground instead of flying straight (Ember Arc skims the earth)
 //   gravity   m/s^2 pulling it down (arrows, lobbed things); default 0
+//   onHit     fn(x, y, z) called once where it bursts (a firebomb's splash)
 //   scale     visual size;  color, color2  trail and burst colours;  sound  cue played on impact
 import * as THREE from '../lib/three.js';
 import { ico, glowTexture } from '../models/kit.js';
@@ -171,6 +172,7 @@ export class Projectiles {
 
   // Impact (or fizzle, at a smaller `power`): sparks, a flash and a sound. Always returns false.
   _burst(p, power) {
+    if (p.o.onHit && !p.burst) { p.burst = true; p.o.onHit(p.pos.x, p.pos.y, p.pos.z); }
     const g = this.game;
     g.particles.emit({ x: p.pos.x, y: p.pos.y, z: p.pos.z, count: Math.round(26 * power) + 4, speed: 5 * power + 1, up: 1.6, color: p.color, color2: p.color2, life: [0.25, 0.7], size: [0.08, 0.2], drag: 2.2, gravity: 2 });
     if (power >= 1) {

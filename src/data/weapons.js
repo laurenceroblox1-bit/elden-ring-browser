@@ -640,6 +640,23 @@ export const WEAPONS = {
 // Shields go in the left hand, only with a one-handed weapon. Their `guard` replaces the weapon's.
 // `speed` is the walk speed while guarding (the default is 2.4 m/s). Keep raiseTime <= parryWindow in
 // every guard: otherwise a press made just between the two neither parries nor blocks.
+// Legendary weapons: one each from four of the great foes (Game.onFoeBossDefeated, LEGENDARY_DROPS).
+// Each is a famous blade of a kind you already know, harder-hitting and carrying something of its owner:
+// a status on every blow, or more poise damage. They can be smithed but not infused.
+const LEGENDS = {
+  dawnbreaker: ['ashen_greatblade', { name: 'Dawnbreaker', type: 'Legendary greatsword', desc: 'Sir Corvel carried it into the last charge of the old watch. The ember seam has become a line of morning light, and it burns whatever it touches.', dmg: 1.28, burn: 12, tint: 0xffc860 }],
+  mothwing_fangs: ['twin_fangs', { name: 'Mothwing Fangs', type: 'Legendary paired daggers', desc: 'Lumora\'s wing-scales, folded and sharpened into a pair of pale knives. Every cut leaves a dust that sickens.', dmg: 1.25, poison: 10, tint: 0xc8b0ff }],
+  glasswake_spear: ['storm_spear', { name: 'Glasswake Spear', type: 'Legendary spear', desc: 'A splinter of Corundel\'s heart, set on a shaft of storm-copper. It rings when it strikes, and the cold follows the ringing.', dmg: 1.3, frost: 10, tint: 0x9ae0ff }],
+  ossuary_maul: ['bell_maul', { name: 'Ossuary Maul', type: 'Legendary hammer', desc: 'The Queen\'s bone-bell on an iron haft. Nothing stands up long under it.', dmg: 1.25, poise: 1.5, tint: 0xe8dcc0 }],
+};
+export const LEGENDARY_DROPS = { corvel: 'dawnbreaker', lumora: 'mothwing_fangs', corundel: 'glasswake_spear', vesperine: 'ossuary_maul' };
+for (const [id, [base, o]] of Object.entries(LEGENDS)) {
+  const b = WEAPONS[base];
+  const moves = {};
+  for (const [k, m] of Object.entries(b.moves)) moves[k] = { ...m, dmg: Math.round(m.dmg * o.dmg), poise: Math.round(m.poise * (o.poise ?? 1.1)) };
+  WEAPONS[id] = { ...b, name: o.name, type: o.type, desc: o.desc, moves, legendary: true, base, tint: o.tint, scale: b.scale + 0.15, riposte: { dmg: Math.round((b.riposte?.dmg ?? 24) * o.dmg) }, burn: o.burn, frost: o.frost, poison: o.poison };
+}
+
 export const SHIELDS = {
   pilgrim_buckler: {
     name: "Pilgrim's Buckler",

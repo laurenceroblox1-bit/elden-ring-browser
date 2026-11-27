@@ -13,9 +13,12 @@ const shade = (hex, k) => {
 const HEAD = {
   hood(m, d) {
     const g = group();
-    g.add(mesh(box(0.36, 0.36, 0.36), m, { y: 0.17, z: -0.02 }));
-    g.add(mesh(box(0.26, 0.2, 0.06), d, { y: 0.14, z: 0.17 }));
-    g.add(mesh(box(0.2, 0.18, 0.1), m, { y: 0.22, z: -0.2, rx: 0.4 }));
+    // Open at the front so the helm's face shows: a crown, two sides and a back, and a peak behind.
+    g.add(mesh(box(0.38, 0.08, 0.38), m, { y: 0.36, z: -0.01 }));
+    for (const sx of [-1, 1]) g.add(mesh(box(0.05, 0.34, 0.36), m, { x: sx * 0.175, y: 0.17, z: -0.01 }));
+    g.add(mesh(box(0.36, 0.34, 0.05), m, { y: 0.17, z: -0.175 }));
+    g.add(mesh(box(0.38, 0.05, 0.06), d, { y: 0.33, z: 0.17 }));
+    g.add(mesh(box(0.2, 0.18, 0.1), m, { y: 0.26, z: -0.22, rx: 0.4 }));
     return g;
   },
   greathelm(m, d, trim) {

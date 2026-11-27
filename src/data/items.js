@@ -1,5 +1,8 @@
 // Key items. Add consumables, weapons and armour here later; the inventory is a simple id -> count map.
+import { CONSUMABLES, MATERIALS } from './consumables.js';
+
 export const ITEMS = {
+  lantern_tear: { name: 'Lantern Tear', desc: 'A drop of light that does not fall. Rest at a shrine and pour it into your flask (Craft): the flask heals more.' },
   bone_whistle: {
     name: 'Bone Whistle',
     desc: "Brannoc's whistle, carved from the horn of a mare long dead. Her spirit still answers it.",
@@ -42,3 +45,7 @@ export const ITEMS = {
     desc: 'A hand-sized disc of beaten gold with a sun stamped on it: the token the caravan carried to show it traded under the Sanctum\'s protection. Tamsin\'s family\'s mark is scratched on the back.',
   },
 };
+
+// Consumables and crafting materials count in the same inventory, so they have names here too.
+for (const [id, c] of Object.entries(CONSUMABLES)) ITEMS[id] = { name: c.name, desc: c.desc, consumable: true };
+for (const [id, m] of Object.entries(MATERIALS)) ITEMS[id] = { name: m.name, desc: m.desc, material: true };

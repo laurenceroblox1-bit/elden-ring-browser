@@ -57,6 +57,7 @@ Google Fonts fall back to system serif faces when offline.
 | Enter | Chat (when connected): Enter sends, Esc cancels |
 | Z / X / B / T | Emotes: wave, bow, sit (until you move), cheer. Other players see them |
 | O | Photo mode |
+| U / L | Use the belt item / pick the next one |
 | Y | Mark the spot you're looking at (or the foe you're locked on to). Other players see the mark in your cloak colour, on the ground and on their compass |
 | Esc / P | Pause (graphics quality and sound toggles are here) |
 | ` (backquote) | Test menu (also in the pause menu) |
@@ -466,6 +467,34 @@ Fire hurts her badly. She leaves the **Moonbeam** rite.
 - **Where to find gear.** Armour and talismans are spread along the roads, through Castle Dunmarrow and across the Rimewold. Tamsin sells five talismans and the Storm-Monk, Sun-Priest, Cinder-Forged and Antlered Court sets.
 
 The data lives in `src/data/armour.js` (armour, sets, talismans, talents and classes). The modifiers are summed in `src/systems/Build.js`, and `Player.refreshBuild()` applies them. Armour models are in `src/models/armour.js`, and the creator is in `src/ui/Creator.js`.
+
+## Consumables, crafting and legendary weapons
+
+- **The belt.** The belt holds every consumable you carry. **L** picks the next item and **U** uses it; the HUD shows it under your rite. There are three kinds:
+  - **Throwables:** Firebomb (bursts and sets everything nearby alight), Frost Jar, Venom Dart, Throwing Knife and Storm Urn. Dexterity makes them hit harder.
+  - **Draughts:** Ember Salve (heals over time), Stamina Tonic, Iron Draught (take less damage), Wrath Draught (deal more damage), Mosswort Poultice (cures burning, poison and frost) and Ward Balm (resist statuses).
+  - **Weapon oils:** Ember, Rime and Venom Oil. For 45 seconds every blow builds that status.
+- **Gathering.** Small patches of moss, mushrooms, flowers and scrap grow near shrines, smithing stones and gear along the roads. What grows depends on the region. Press **E** to pick one; picked patches grow back when you rest.
+- **Crafting** (shrine → Craft). 14 recipes turn materials into consumables.
+- **The flask.**
+  - **Lantern Tears** lie in nine far corners of the land, and Tamsin sells two. Pour one into the flask at a shrine and it heals 12% more, up to +6.
+  - **Focus flasks:** at a shrine you can set some of your flasks aside to restore focus instead of health. They sit on the belt.
+- **Infusions** (shrine → Craft). These change the weapon in your right hand for good:
+  - Heavy (all Strength) or Keen (mostly Dexterity);
+  - Fire, Frost or Venom (adds that status to every blow);
+  - Sacred (Faith adds to damage).
+  
+  Each infusion costs materials and ash.
+- **Legendary weapons.** Four of the great foes leave one behind:
+  - Sir Corvel: Dawnbreaker (a greatsword that burns);
+  - Lumora: Mothwing Fangs (daggers that poison);
+  - Corundel: Glasswake Spear (a spear that builds frost);
+  - Vesperine: Ossuary Maul (a hammer that breaks poise).
+  
+  Legendary weapons hit harder, can be smithed, and cannot be infused.
+- **Tamsin** also sells the common consumables.
+
+The data is in `src/data/consumables.js` and the logic in `src/systems/Crafting.js`. Buffs are handled by `Player.addBuff`.
 
 ## Test menu
 

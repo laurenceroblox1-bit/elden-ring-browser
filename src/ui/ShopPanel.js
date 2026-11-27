@@ -2,8 +2,17 @@
 // flask seeds (one more flask each, two at most) and a shield. Prices in ash. Closes with E, Esc or B.
 import { SHIELDS } from '../data/weapons.js';
 import { ARMOUR, TALISMANS } from '../data/armour.js';
+import { CONSUMABLES } from '../data/consumables.js';
 
 export const WARES = [
+  { id: 'firebomb', name: CONSUMABLES.firebomb.name, desc: CONSUMABLES.firebomb.desc, price: CONSUMABLES.firebomb.price },
+  { id: 'throwing_knife', name: CONSUMABLES.throwing_knife.name, desc: CONSUMABLES.throwing_knife.desc, price: CONSUMABLES.throwing_knife.price },
+  { id: 'venom_dart', name: CONSUMABLES.venom_dart.name, desc: CONSUMABLES.venom_dart.desc, price: CONSUMABLES.venom_dart.price },
+  { id: 'ember_salve', name: CONSUMABLES.ember_salve.name, desc: CONSUMABLES.ember_salve.desc, price: CONSUMABLES.ember_salve.price },
+  { id: 'stamina_tonic', name: CONSUMABLES.stamina_tonic.name, desc: CONSUMABLES.stamina_tonic.desc, price: CONSUMABLES.stamina_tonic.price },
+  { id: 'mosswort', name: CONSUMABLES.mosswort.name, desc: CONSUMABLES.mosswort.desc, price: CONSUMABLES.mosswort.price },
+  { id: 'fire_oil', name: CONSUMABLES.fire_oil.name, desc: CONSUMABLES.fire_oil.desc, price: CONSUMABLES.fire_oil.price },
+  { id: 'lantern_tear', name: 'Lantern Tear', desc: 'A drop of light that does not fall. Pour it into your flask at a shrine (Craft). "Found it in a dead man\'s hand. He didn\'t need it."', price: 4000, max: 2 },
   { id: 'stone', name: 'Smithing Stone', desc: 'For Hessa\'s anvil in the Sunken Forge. "Dug out of the Wastes by someone braver than me."', price: 500 },
   { id: 'seed', name: 'Flask Seed', desc: 'A hard green seed that swells in water. Your flask holds one more draught for each (two at most).', price: 2500, max: 2 },
   { id: 'sunsteel_shield', name: SHIELDS.sunsteel_shield.name, desc: SHIELDS.sunsteel_shield.desc, price: 1500, gear: true },
@@ -67,6 +76,7 @@ export class ShopPanel {
       return;
     }
     g.state.ash -= w.price;
+    if (w.max && w.id !== 'seed') g.state.flags[`bought_${w.id}`] = (g.state.flags[`bought_${w.id}`] ?? 0) + 1;
     if (w.id === 'stone') g.giveItem('smithing_stone');
     else if (w.id === 'seed') {
       g.state.flags.bought_seed = (g.state.flags.bought_seed ?? 0) + 1;
@@ -76,6 +86,7 @@ export class ShopPanel {
       g.hud.toast('Your flask holds one more draught.', 'item');
       g.audio.play('pickup');
     } else if (w.gear) g.giveGear(w.id);
+    else g.giveItem(w.id);
     g.save();
     this.render();
   }

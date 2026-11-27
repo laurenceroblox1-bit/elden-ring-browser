@@ -10,6 +10,7 @@ import { wrapAngle } from '../core/math.js';
 import { EnemyBars } from './EnemyBars.js';
 import { ARMOUR, TALISMANS, TALENTS, SETS, CLASSES } from '../data/armour.js';
 import { computeBuild, ROLLS, talentPoints } from '../systems/Build.js';
+import { CONSUMABLES, MATERIALS, RECIPES, INFUSIONS, TEAR_MAX, tearMult } from '../data/consumables.js';
 
 export const CONTROLS = [
   ['W A S D', 'Move'],
@@ -79,6 +80,7 @@ const TEMPLATE = `
   </div>
   <div class="gear-ab art"><kbd data-glyph="art">C</kbd><span class="gear-ab-name"></span><span class="gear-ab-cost"></span><i class="gear-cd"></i></div>
   <div class="gear-ab rite"><kbd data-glyph="rite">V</kbd><span class="gear-ab-name"></span><span class="gear-ab-cost"></span><i class="gear-cd"></i></div>
+  <div class="gear-ab belt" title="U uses it, L picks the next"><kbd data-glyph="quick">U</kbd><span class="gear-ab-name"></span><span class="belt-n"></span><span class="belt-next"><kbd>L</kbd></span></div>
 </div>
 <div class="compass" aria-hidden="true"><div class="compass-track"></div><div class="compass-needle"></div></div>
 <aside class="tracker" aria-label="Current objectives"></aside>
@@ -166,7 +168,8 @@ const TEMPLATE = `
       <button class="btn" id="btn-leave">Leave the lantern</button>
     </div>
     <div class="shrine-right">
-      <div class="shrine-tabs" role="tablist"><button class="tab on" data-stab="level">Level up</button><button class="tab" data-stab="talents">Talents</button><button class="tab" data-stab="rebirth">Rebirth</button></div>
+      <div class="shrine-tabs" role="tablist"><button class="tab on" data-stab="level">Level up</button><button class="tab" data-stab="talents">Talents</button><button class="tab" data-stab="rebirth">Rebirth</button><button class="tab" data-stab="craft">Craft</button></div>
+      <div class="shrine-pane pane-craft" hidden></div>
       <div class="shrine-pane pane-talents" hidden></div>
       <div class="shrine-pane pane-rebirth" hidden></div>
       <div class="shrine-pane pane-level">
@@ -263,6 +266,17 @@ export class HUD {
       this.respecDraft = null;
       game.audio.play('ui');
       this.refreshShrine();
+    });
+    $('.pane-craft').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      const c = game.crafting;
+      let ok = false;
+      if (b.dataset.craft) ok = c.craft(b.dataset.craft);
+      else if (b.dataset.infuse) ok = c.infuse(b.dataset.infuse);
+      else if (b.dataset.split) { c.setFocusSplit(+b.dataset.split); ok = true; }
+      else if (b.id === 'btn-tear') ok = c.strengthenFlask();
+      if (ok) this.refreshShrine();
     });
     $('.pane-talents').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-talent]');
@@ -565,7 +579,8 @@ export class HUD {
   _renderShrine() {
     const g = this.game;
     for (const b of this.$$('.shrine-tabs [data-stab]')) b.classList.toggle('on', b.dataset.stab === this.shrineTab);
-    for (const k of ['level', 'talents', 'rebirth']) this.$('.pane-' + k).hidden = k !== this.shrineTab;
+    for (const k of ['level', 'talents', 'rebirth', 'craft']) this.$('.pane-' + k).hidden = k !== this.shrineTab;
+    if (this.shrineTab === 'craft') this._renderCraft();
     if (this.shrineTab === 'talents') this._renderTalents();
     if (this.shrineTab === 'rebirth') this._renderRebirth();
     const s = g.state.stats;
@@ -585,6 +600,33 @@ export class HUD {
         <button class="btn small" data-stat="${key}" ${g.state.ash < cost ? 'disabled' : ''} aria-label="Raise ${label}">+1</button>
       </div>`).join('');
     box.querySelectorAll('button[data-stat]').forEach((b) => b.addEventListener('click', () => g.levelUp(b.dataset.stat)));
+  }
+
+  // Craft: recipes from gathered materials, the flask (tears, focus split) and infusing the weapon in hand.
+  _renderCraft() {
+    const g = this.game, st = g.state, inv = st.inventory, c = g.crafting;
+    const need = (n) => Object.entries(n).map(([m, k]) => `<span class="${(inv[m] ?? 0) >= k ? '' : 'short'}">${ITEMS[m]?.name ?? m} ${inv[m] ?? 0}/${k}</span>`).join('');
+    const mats = Object.keys(MATERIALS).filter((m) => inv[m] > 0).map((m) => `<span>${MATERIALS[m].name} <b>${inv[m]}</b></span>`).join('') || '<span class="empty">None yet. Gather them near shrines and along the roads.</span>';
+    const w = WEAPONS[st.gear.right], infNow = st.infusions?.[st.gear.right];
+    const p = g.player, split = st.focusSplit ?? 0;
+    this.$('.pane-craft').innerHTML = `
+      <div class="craft-mats"><span class="cr-k">Materials</span>${mats}</div>
+      <div class="craft-flask">
+        <div><b>Flask</b> <span>+${st.tears ?? 0}/${TEAR_MAX} · heals ${Math.round(tearMult(st.tears) * 100)}% · Lantern Tears ${inv.lantern_tear ?? 0}</span></div>
+        <button class="btn small" id="btn-tear" ${(inv.lantern_tear ?? 0) < 1 || (st.tears ?? 0) >= TEAR_MAX ? 'disabled' : ''}>Pour in a tear</button>
+        <div class="split"><span>Focus flasks</span>${Array.from({ length: st.flasksMax }, (_, i) => `<button class="chip${i === split ? ' on' : ''}" data-split="${i}">${i}</button>`).join('')}<span class="muted">${p.flasksMax} health · ${p.focusFlasksMax} focus</span></div>
+      </div>
+      <div class="craft-list">${RECIPES.map((r) => {
+        const it = CONSUMABLES[r.id];
+        return `<button class="craft-row" data-craft="${r.id}" ${c.canCraft(r) ? '' : 'disabled'}>
+          <span class="eq-item-head"><b>${it.name}${r.makes > 1 ? ` ×${r.makes}` : ''}</b><span>Have ${inv[r.id] ?? 0}</span></span>
+          <span class="craft-need">${need(r.needs)}</span><span class="eq-desc">${it.desc}</span></button>`;
+      }).join('')}</div>
+      <h3 class="craft-h">Infuse ${w.name}${infNow ? ` <span>(now ${INFUSIONS[infNow].name})</span>` : ''}</h3>
+      ${w.legendary ? '<p class="empty">A legendary weapon cannot be infused.</p>' : `<div class="craft-list">${Object.entries(INFUSIONS).map(([k, f]) => `
+        <button class="craft-row" data-infuse="${k}" ${k === infNow || st.ash < f.ash || !Object.entries(f.needs).every(([m, n]) => (inv[m] ?? 0) >= n) ? 'disabled' : ''}>
+          <span class="eq-item-head"><b>${f.name}</b><span>${k === infNow ? 'Current' : `${f.ash} ash`}</span></span>
+          <span class="craft-need">${need(f.needs)}</span><span class="eq-desc">${f.desc}</span></button>`).join('')}</div>`}`;
   }
 
   // Talents: three branches of five, each step needing the one above it. A point every three levels.
@@ -870,6 +912,19 @@ export class HUD {
     };
     show(this.el.art, p.art, p.artCd);
     show(this.el.rite, p.rite, p.riteCd);
+    // The belt: the selected consumable and how many are left.
+    const c = this.game.crafting;
+    if (c) {
+      const id = c.current(), n = id ? c.count(id) : 0;
+      const bk = `${id}|${n}|${p.focusFlasks}`;
+      if (bk !== this.beltKey) {
+        this.beltKey = bk;
+        const el = this.$('.gear-ab.belt');
+        el.dataset.state = id ? 'ready' : 'none';
+        el.querySelector('.gear-ab-name').textContent = id ? c.nameOf(id) : 'Belt empty';
+        el.querySelector('.belt-n').textContent = id ? `×${n}` : '';
+      }
+    }
   }
 
   _compass() {
