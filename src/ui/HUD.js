@@ -8,6 +8,8 @@ import { levelOf, levelCost, Save, SLOTS as SAVE_SLOTS } from '../systems/Save.j
 import { BESTIARY, FEATS } from '../data/bestiary.js';
 import { wrapAngle } from '../core/math.js';
 import { EnemyBars } from './EnemyBars.js';
+import { ARMOUR, TALISMANS, TALENTS, SETS, CLASSES } from '../data/armour.js';
+import { computeBuild, ROLLS, talentPoints } from '../systems/Build.js';
 
 export const CONTROLS = [
   ['W A S D', 'Move'],
@@ -164,8 +166,13 @@ const TEMPLATE = `
       <button class="btn" id="btn-leave">Leave the lantern</button>
     </div>
     <div class="shrine-right">
+      <div class="shrine-tabs" role="tablist"><button class="tab on" data-stab="level">Level up</button><button class="tab" data-stab="talents">Talents</button><button class="tab" data-stab="rebirth">Rebirth</button></div>
+      <div class="shrine-pane pane-talents" hidden></div>
+      <div class="shrine-pane pane-rebirth" hidden></div>
+      <div class="shrine-pane pane-level">
       <div class="level-head"><span class="lv-journey" hidden>Journey <b class="lv-j"></b></span><span>Level <b class="lv"></b></span><span>Ash <b class="lv-ash"></b></span><span>Next level <b class="lv-cost"></b></span></div>
       <div class="stats"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -174,8 +181,10 @@ const TEMPLATE = `
 const STATS = [
   ['vigor', 'Vigor', 'Health'],
   ['endurance', 'Endurance', 'Stamina'],
-  ['strength', 'Strength', 'Damage'],
+  ['strength', 'Strength', 'Damage with heavy weapons'],
+  ['dexterity', 'Dexterity', 'Damage with quick weapons'],
   ['mind', 'Mind', 'Focus and rites'],
+  ['faith', 'Faith', 'Rites, healing, resistance'],
 ];
 
 // Equipment screen slots: which gear each lists, and what an empty slot means.
@@ -183,7 +192,16 @@ const SLOTS = [
   ['right', 'Right hand', 'weapon'],
   ['left', 'Left hand', 'shield'],
   ['rite', 'Rite', 'rite'],
+  ['head', 'Head', 'armour'],
+  ['chest', 'Chest', 'armour'],
+  ['legs', 'Legs', 'armour'],
+  ['t0', 'Talisman', 'talisman'],
+  ['t1', 'Talisman', 'talisman'],
+  ['t2', 'Talisman', 'talisman'],
+  ['t3', 'Talisman', 'talisman'],
 ];
+const MOD_TEXT = { absorb: (v) => `−${pct(v)} damage`, hp: (v) => `+${v} health`, stamina: (v) => `+${v} stamina`, focus: (v) => `+${v} focus`, dmg: (v) => `+${pct(v)} damage`, heavy: (v) => `+${pct(v)} heavy`, crit: (v) => `+${pct(v)} critical`, rite: (v) => `+${pct(v)} rites`, poise: (v) => `+${v} poise`, guard: (v) => `−${pct(v)} block cost`, parry: (v) => `+${v.toFixed(2)} s parry`, iframes: (v) => `+${v.toFixed(2)} s dodge`, roll: (v) => `−${pct(v)} roll cost`, speed: (v) => `+${pct(v)} speed`, heal: (v) => `+${pct(v)} healing`, ash: (v) => `+${pct(v)} ash`, status: (v) => `+${pct(v)} buildup`, lowHp: (v) => `+${pct(v)} when low`, focusRegen: (v) => `+${v} focus/s`, burnRes: (v) => `+${pct(v)} fire res.`, frostRes: (v) => `+${pct(v)} frost res.`, poisonRes: (v) => `+${pct(v)} poison res.`, bleedRes: (v) => `+${pct(v)} bleed res.`, load: (v) => `+${v} load` };
+const modsText = (m) => Object.entries(m ?? {}).filter(([k, v]) => v && MOD_TEXT[k]).map(([k, v]) => MOD_TEXT[k](v));
 const pct = (f) => `${Math.round(f * 100)}%`;
 
 const CARDINALS = [['N', 0], ['NE', Math.PI / 4], ['E', Math.PI / 2], ['SE', (3 * Math.PI) / 4], ['S', Math.PI], ['SW', (-3 * Math.PI) / 4], ['W', -Math.PI / 2], ['NW', -Math.PI / 4]];
@@ -197,6 +215,7 @@ export class HUD {
     root.innerHTML = TEMPLATE;
     const $ = (s) => root.querySelector(s);
     this.$ = $;
+    this.$$ = (q) => root.querySelectorAll(q);
     this.el = {
       hpBar: $('.bar.hp'), hpFill: $('.bar.hp .fill'), hpLag: $('.bar.hp .lag'),
       stBar: $('.bar.st'), stFill: $('.bar.st .fill'), frBar: $('.bar.fr'), frFill: $('.bar.fr .fill'), buBar: $('.bar.bu'), buFill: $('.bar.bu .fill'), poBar: $('.bar.po'), poFill: $('.bar.po .fill'), foBar: $('.bar.fo'), foFill: $('.bar.fo .fill'),
@@ -235,7 +254,34 @@ export class HUD {
     });
     this.pins = [];
 
-    $('#btn-new').addEventListener('click', () => game.newGame());
+    $('#btn-new').addEventListener('click', () => (game.creator ? game.creator.show() : game.newGame()));
+    this.shrineTab = 'level';
+    $('.shrine-tabs').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-stab]');
+      if (!b) return;
+      this.shrineTab = b.dataset.stab;
+      this.respecDraft = null;
+      game.audio.play('ui');
+      this.refreshShrine();
+    });
+    $('.pane-talents').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-talent]');
+      if (b && !b.disabled && game.takeTalent(b.dataset.talent)) this.refreshShrine();
+    });
+    $('.pane-rebirth').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      const d = this.respecDraft;
+      if (b.dataset.rs) {
+        const [k, dir] = b.dataset.rs.split(':');
+        if (+dir > 0 && d.free > 0) { d.stats[k]++; d.free--; }
+        else if (+dir < 0 && d.stats[k] > d.base[k]) { d.stats[k]--; d.free++; }
+        game.audio.play('ui');
+      } else if (b.id === 'rs-confirm' && d.free === 0) {
+        if (game.respec(d.stats)) { this.toast('Reborn: your levels and talents are yours to spend again.'); this.respecDraft = null; this.shrineTab = 'level'; }
+      } else if (b.id === 'rs-reset') this.respecDraft = null;
+      this.refreshShrine();
+    });
     $('#btn-continue').addEventListener('click', () => game.continueGame());
     $('#btn-resume').addEventListener('click', () => game.closeModal());
     $('#btn-equipment').addEventListener('click', () => game.openEquipment());
@@ -269,6 +315,8 @@ export class HUD {
         game.audio.play('ui');
       } else if (b.dataset.equip !== undefined) {
         game.equip(b.dataset.for, b.dataset.equip || null);
+      } else if (b.dataset.tmog !== undefined) {
+        game.setTransmog(b.dataset.tslot, b.dataset.tmog || null);
       }
       this.renderEquipment();
     });    $('#btn-leave').addEventListener('click', () => game.closeModal());
@@ -418,7 +466,9 @@ export class HUD {
     const nameOf = (slot) => {
       if (slot === 'right') return WEAPONS[gear.right].name;
       if (slot === 'left') return twoHanded ? 'Both hands on the weapon' : gear.left ? SHIELDS[gear.left].name : 'Nothing';
-      return gear.rite ? RITES[gear.rite].name : 'None prepared';
+      if (slot === 'rite') return gear.rite ? RITES[gear.rite].name : 'None prepared';
+      if (slot[0] === 't') return TALISMANS[gear.talismans?.[+slot[1]]]?.name ?? 'Empty';
+      return ARMOUR[gear.armour?.[slot]]?.name ?? 'Nothing';
     };
     this.el.eqSlots.innerHTML = SLOTS.map(([slot, label]) => `
       <button class="eq-slot${slot === this.eqSlot ? ' on' : ''}" data-slot="${slot}" role="tab" aria-selected="${slot === this.eqSlot}">
@@ -426,9 +476,9 @@ export class HUD {
       </button>`).join('');
 
     const [slot, , kind] = SLOTS.find(([s]) => s === this.eqSlot);
-    const table = kind === 'weapon' ? WEAPONS : kind === 'shield' ? SHIELDS : RITES;
-    const owned = gear.owned.filter((id) => table[id]);
-    const current = gear[slot];
+    const table = kind === 'weapon' ? WEAPONS : kind === 'shield' ? SHIELDS : kind === 'rite' ? RITES : kind === 'armour' ? ARMOUR : TALISMANS;
+    const owned = gear.owned.filter((id) => table[id] && (kind !== 'armour' || ARMOUR[id].slot === slot));
+    const current = kind === 'armour' ? gear.armour?.[slot] : kind === 'talisman' ? gear.talismans?.[+slot[1]] : gear[slot];
     const str = g.state.stats.strength;
     const row = (id, title, sub, stats, desc, disabledWhy = '') => `
       <button class="eq-item${id === (current ?? '') ? ' on' : ''}" data-for="${slot}" data-equip="${id}" role="listitem" ${disabledWhy ? 'disabled' : ''}>
@@ -437,11 +487,31 @@ export class HUD {
         ${desc ? `<span class="eq-desc">${desc}</span>` : ''}
       </button>`;
     let rows = '';
-    if (kind === 'weapon') {
+    if (kind === 'armour') {
+      const look = gear.transmog?.[slot] ?? null;
+      rows = row('', 'Nothing', 'Bare', null, '')
+        + owned.map((id) => {
+          const a = ARMOUR[id], set = SETS[a.set];
+          const extra = modsText(a.mods);
+          return row(id, a.name, `${set?.name ?? ''} set`, [
+            ['Absorb', pct(a.absorb)], ['Poise', a.poise], ['Weight', a.weight], ...(extra.length ? [['Also', extra.join(', ')]] : []),
+          ], `${a.desc} <em>Full set: ${set?.bonus ?? ''}</em>`) .replace('</button>', `<span class="eq-tmog" role="presentation">${look === id ? '<b>Wearing its look</b>' : ''}</span></button>`);
+        }).join('');
+      if (owned.length) rows += `<div class="tmog-row"><span>Wear the look of:</span>${owned.filter((id) => id !== current).map((id) => `<button class="chip${look === id ? ' on' : ''}" data-tmog="${id}" data-tslot="${slot}">${ARMOUR[id].name}</button>`).join('')}<button class="chip${!look ? ' on' : ''}" data-tmog="" data-tslot="${slot}">What I wear</button></div>`;
+    } else if (kind === 'talisman') {
+      const i = +slot[1];
+      rows = row('', 'Empty', 'No talisman', null, '')
+        + owned.map((id) => {
+          const t = TALISMANS[id];
+          const elsewhere = gear.talismans.indexOf(id);
+          return row(id, t.name, elsewhere >= 0 && elsewhere !== i ? `Worn in slot ${elsewhere + 1}` : 'Talisman', [['Effect', modsText(t.mods).join(', ')], ['Weight', t.weight]], t.desc);
+        }).join('');
+    } else if (kind === 'weapon') {
       rows = owned.map((id) => {
         const w = WEAPONS[id], art = ARTS[w.art];
         const lvl = this.game.state.upgrades?.[id] ?? 0;
-        const m = (1 + (str - 10) * 0.05 * w.scale) * upgradeMult(lvl);
+        const [sw, dw] = { great: [1, 0.25], maul: [1.1, 0.1], blade: [0.55, 0.8], spear: [0.6, 0.7], fangs: [0.2, 1.1] }[w.stance] ?? [0.7, 0.5];
+        const m = (1 + ((str - 10) * sw + ((g.state.stats.dexterity ?? 10) - 10) * dw) * 0.05 * w.scale) * upgradeMult(lvl) * (1 + (p.mods?.dmg ?? 0));
         return row(id, levelName(w.name, lvl), `${w.type} · ${w.hands > 1 ? 'two hands' : 'one hand'}`, [
           ['Damage', `${Math.round(w.moves.light1.dmg * m)} / ${Math.round(w.moves.heavy.dmg * m)}`],
           ['Speed', speedLabel(w)],
@@ -469,12 +539,17 @@ export class HUD {
           return row(id, r.name, r.type, [['Focus', r.focus], ['Cooldown', `${r.cooldown} s`]], r.desc);
         }).join('');
     }
-    if (!owned.length) rows += `<p class="empty">${kind === 'shield' ? 'You carry no shield yet.' : 'You know no rites yet. They are found in the Vale, and earned.'}</p>`;
+    const EMPTY = { shield: 'You carry no shield yet.', rite: 'You know no rites yet. They are found in the Vale, and earned.', armour: 'You own nothing for this slot yet. Armour lies about the Vale, and traders sell it.', talisman: 'You own no talismans yet. Look for them on the road.' };
+    if (!owned.length && EMPTY[kind]) rows += `<p class="empty">${EMPTY[kind]}</p>`;
     this.el.eqList.innerHTML = rows;
+    const b = computeBuild(g.state), R = ROLLS[b.roll];
+    const sets = b.fullSets.map((s) => `${SETS[s].name} set: ${SETS[s].bonus}`);
     this.el.eqFoot.innerHTML = `
-      <span>Focus <b>${Math.floor(p.focus)} / ${p.maxFocus}</b></span>
-      <span>Strength <b>${str}</b></span><span>Mind <b>${g.state.stats.mind}</b></span>
-      <span class="equip-tip">Damage is light / heavy. Strength adds more to heavy weapons, Mind to rites.</span>`;
+      <span>Load <b class="load-${b.roll}">${b.weight} / ${b.cap}</b></span>
+      <span>Roll <b class="load-${b.roll}">${R.label}</b></span>
+      <span>Absorb <b>${pct(b.mods.absorb)}</b></span><span>Poise <b>${p.maxPoise}</b></span>
+      <span>Health <b>${p.maxHp}</b></span><span>Focus <b>${Math.floor(p.focus)} / ${p.maxFocus}</b></span>
+      <span class="equip-tip">${sets.length ? sets.join(' · ') : 'Damage is light / heavy. Strength helps heavy weapons, Dexterity quick ones. Carry under 70% of your load to roll well.'}</span>`;
   }
 
   openShrine(shrine) {
@@ -489,6 +564,10 @@ export class HUD {
 
   _renderShrine() {
     const g = this.game;
+    for (const b of this.$$('.shrine-tabs [data-stab]')) b.classList.toggle('on', b.dataset.stab === this.shrineTab);
+    for (const k of ['level', 'talents', 'rebirth']) this.$('.pane-' + k).hidden = k !== this.shrineTab;
+    if (this.shrineTab === 'talents') this._renderTalents();
+    if (this.shrineTab === 'rebirth') this._renderRebirth();
     const s = g.state.stats;
     const lv = levelOf(s);
     const cost = levelCost(lv);
@@ -498,7 +577,7 @@ export class HUD {
     this.$('.lv-j').textContent = j;
     this.$('.lv-ash').textContent = g.state.ash;
     this.$('.lv-cost').textContent = cost;
-    const box = this.$('.stats');
+    const box = this.$('.pane-level .stats');
     box.innerHTML = STATS.map(([key, label, what]) => `
       <div class="stat">
         <div><b>${label}</b><span>${what}</span></div>
@@ -506,6 +585,39 @@ export class HUD {
         <button class="btn small" data-stat="${key}" ${g.state.ash < cost ? 'disabled' : ''} aria-label="Raise ${label}">+1</button>
       </div>`).join('');
     box.querySelectorAll('button[data-stat]').forEach((b) => b.addEventListener('click', () => g.levelUp(b.dataset.stat)));
+  }
+
+  // Talents: three branches of five, each step needing the one above it. A point every three levels.
+  _renderTalents() {
+    const g = this.game, taken = g.state.talents ?? [], free = g.talentPointsFree();
+    const branches = {};
+    for (const [id, t] of Object.entries(TALENTS)) (branches[t.branch] ??= []).push([id, t]);
+    this.$('.pane-talents').innerHTML = `
+      <p class="tal-head">Talent points <b>${Math.max(0, free)}</b> <span>One for every three levels (next at level ${(Math.floor(levelOf(g.state.stats) / 3) + 1) * 3}).</span></p>
+      <div class="tal-tree">${Object.entries(branches).map(([name, list]) => `
+        <div class="tal-branch"><h3>${name}</h3>${list.map(([id, t]) => {
+          const has = taken.includes(id), ok = !t.needs || taken.includes(t.needs);
+          return `<button class="tal${has ? ' has' : ok ? ' ready' : ''}" data-talent="${id}" ${has || !ok || free < 1 ? 'disabled' : ''}><b>${t.name}</b><span>${t.desc}</span></button>`;
+        }).join('')}</div>`).join('')}</div>`;
+  }
+
+  // Rebirth: lay every point out again from the class's start. The first one is free.
+  _renderRebirth() {
+    const g = this.game, st = g.state;
+    const base = CLASSES[st.cls]?.stats ?? Object.fromEntries(STATS.map(([k]) => [k, 10]));
+    if (!this.respecDraft) {
+      const free = STATS.reduce((n, [k]) => n + (st.stats[k] ?? 10) - base[k], 0);
+      this.respecDraft = { base, stats: { ...base }, free };
+    }
+    const d = this.respecDraft, cost = g.respecCost();
+    this.$('.pane-rebirth').innerHTML = `
+      <p class="tal-head">Points to place <b>${d.free}</b> <span>${cost ? `Costs ${cost} ash.` : 'Your first rebirth is free.'} Talents are refunded too.</span></p>
+      <div class="stats">${STATS.map(([k, label, what]) => `
+        <div class="stat"><div><b>${label}</b><span>${what}</span></div>
+          <button class="btn small" data-rs="${k}:-1" ${d.stats[k] <= d.base[k] ? 'disabled' : ''} aria-label="Lower ${label}">−</button>
+          <span class="stat-v">${d.stats[k]}</span>
+          <button class="btn small" data-rs="${k}:1" ${d.free < 1 ? 'disabled' : ''} aria-label="Raise ${label}">+</button></div>`).join('')}</div>
+      <div class="rs-actions"><button class="btn" id="rs-reset">Start over</button><button class="btn primary" id="rs-confirm" ${d.free || st.ash < cost ? 'disabled' : ''}>Be reborn</button></div>`;
   }
 
   // ---------- dialogue ----------

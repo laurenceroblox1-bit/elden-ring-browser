@@ -454,7 +454,7 @@ export class Net {
       p: [r2(root.position.x), r2(root.position.y), r2(root.position.z)],
       r: [r3(root.rotation.x), r3(root.rotation.y), r3(root.rotation.z)],
       py: r3(r.pivot.position.y), hy: r3(r.hips.position.y),
-      b, w: p.weaponId, s: p.shieldId ?? null, lk: lookCode(g.look ?? DEFAULT_LOOK),
+      b, w: p.weaponId, s: p.shieldId ?? null, lk: lookCode(g.look ?? DEFAULT_LOOK), ar: g.wornArmourCode?.() ?? '',
       v: g.mode === 'playing' && root.visible ? 1 : 0,
       a: p.alive ? 1 : 0, st: p.state, as: p.atkSeq ?? 0, iv: p.invuln ? 1 : 0,
     };

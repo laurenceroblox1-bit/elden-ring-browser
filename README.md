@@ -443,6 +443,30 @@ Fire hurts her badly. She leaves the **Moonbeam** rite.
   each journey past the first, and gives half again as much ash. The level screen shows which journey
   you're on.
 
+## Classes, armour, talismans and talents
+
+"Begin a new journey" opens the **character creator**. Choose one of five classes, a name, a cloak, a steel finish and a crest. The classes are Wanderer, Knight, Hunter, Mystic and Brute. Each class has its own starting stats, weapon, armour and talisman. The model on the title screen changes to match while you choose.
+
+- **Six stats.** Vigor, Endurance, Strength, **Dexterity**, Mind and **Faith**.
+  - Weapon damage scales with both Strength and Dexterity, in a mix set by each weapon's fighting style. Greatswords and hammers lean on Strength, daggers on Dexterity, and swords and spears on both.
+  - Faith strengthens rites and flask healing and adds a little resistance to fire, frost and poison.
+- **Armour** (Equipment, I). There are head, chest and legs slots and 27 pieces in 9 sets.
+  - Each piece gives damage absorption, poise and weight, and some have extra effects.
+  - Wearing all three pieces of a set gives a **set bonus**.
+  - Armour is drawn on the character, and co-op partners see it too.
+- **Talismans.** Four slots, 14 talismans, each with one effect: more health, cheaper rolls, more ash, stronger criticals, and so on.
+- **Equip load.** Weapon, shield, armour and talisman weight count against a cap that grows with Endurance. Load decides how you roll:
+  - under 30% of the cap: light (quick, long invulnerability);
+  - under 70%: medium;
+  - up to 100%: heavy;
+  - over the cap: overloaded (a slow flop, and you walk slower).
+- **Talents** (shrine → Talents). You get one point every three levels. There are three branches of five, Warrior, Rogue and Mystic, and each talent needs the one above it.
+- **Rebirth** (shrine → Rebirth). Take back every level point and talent, starting from your class's base stats. The first rebirth is free; after that it costs ash.
+- **Transmog.** In Equipment, "Wear the look of" shows another owned piece in an armour slot. Your stats stay the same.
+- **Where to find gear.** Armour and talismans are spread along the roads, through Castle Dunmarrow and across the Rimewold. Tamsin sells five talismans and the Storm-Monk, Sun-Priest, Cinder-Forged and Antlered Court sets.
+
+The data lives in `src/data/armour.js` (armour, sets, talismans, talents and classes). The modifiers are summed in `src/systems/Build.js`, and `Player.refreshBuild()` applies them. Armour models are in `src/models/armour.js`, and the creator is in `src/ui/Creator.js`.
+
 ## Test menu
 
 Press **`** (backquote), or choose *Test menu* in the pause menu. It pauses the game and frees the

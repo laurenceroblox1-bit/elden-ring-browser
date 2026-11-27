@@ -9,6 +9,8 @@ import { equipModel } from '../models/weapons.js';
 import { damp, dampAngle } from '../core/math.js';
 import { WEAPONS, SHIELDS } from '../data/weapons.js';
 import { applyLook, parseLook, cloakHex, CLOAKS as LOOK_CLOAKS } from '../models/look.js';
+import { ARMOUR } from '../data/armour.js';
+import { applyArmour } from '../models/armour.js';
 
 // Messages come from other players: anything malformed is dropped rather than drawn.
 const nums = (a, n) => Array.isArray(a) && a.length >= n && a.length <= 200 && a.every((v) => typeof v === 'number' && Number.isFinite(v));
@@ -94,6 +96,12 @@ export class Ghost {
       const l = parseLook(m.lk);
       if (l) this._setLook(l);
       this.lookCode = m.lk;
+    }
+    // What they wear (or wear the look of): three armour ids, checked against the table.
+    if (typeof m.ar === 'string' && m.ar.length < 120 && m.ar !== this.armourCode) {
+      this.armourCode = m.ar;
+      const [head, chest, legs] = m.ar.split('.').map((id) => (Object.hasOwn(ARMOUR, id) ? id : null));
+      applyArmour(this.model, { head, chest, legs });
     }
     const w = Object.hasOwn(WEAPONS, m.w) ? m.w : null;
     const sh = Object.hasOwn(SHIELDS, m.s) ? m.s : null;

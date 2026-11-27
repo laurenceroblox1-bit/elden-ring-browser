@@ -11,6 +11,10 @@ import { WEAPONS, SHIELDS, MOUNTED, STARTING_WEAPON } from '../data/weapons.js';
 import { ARTS, RITES } from '../data/abilities.js';
 import { upgradeMult } from '../data/smithing.js';
 import { clamp, damp, dampK, dampAngle, yawTo, angleDiff, easeOut, easeInOut } from '../core/math.js';
+import { computeBuild, ROLLS } from '../systems/Build.js';
+
+// How much of a weapon's scaling comes from Strength and from Dexterity, by fighting style.
+const STANCE_SCALING = { great: [1, 0.25], maul: [1.1, 0.1], blade: [0.55, 0.8], spear: [0.6, 0.7], fangs: [0.2, 1.1] };
 
 // The starting sword's moves, kept under the old name for tools and tests that read them.
 export const ATTACKS = {
@@ -144,18 +148,43 @@ export class Player extends Actor {
 
   applyStats(stats, flasksMax) {
     this.statsRef = stats;
-    this.maxHp = 100 + (stats.vigor - 10) * 9;
-    this.maxStamina = 90 + (stats.endurance - 10) * 6;
-    this.maxFocus = 60 + ((stats.mind ?? 10) - 10) * 6;
-    this.riteMult = 1 + ((stats.mind ?? 10) - 10) * 0.06;
     this.flasksMax = flasksMax;
+    this.refreshBuild();
+  }
+
+  // Stats, armour, talismans and talents together (systems/Build.js): maxima, damage, rolls, resistances.
+  refreshBuild() {
+    const stats = this.statsRef ?? {};
+    const b = (this.build = computeBuild(this.game.state ?? { gear: {}, stats }));
+    const m = (this.mods = b.mods);
+    this.maxHp = 100 + ((stats.vigor ?? 10) - 10) * 9 + (m.hp ?? 0);
+    this.maxStamina = 90 + ((stats.endurance ?? 10) - 10) * 6 + (m.stamina ?? 0);
+    this.maxFocus = 60 + ((stats.mind ?? 10) - 10) * 6 + (m.focus ?? 0);
+    // Rites draw on Mind and Faith.
+    this.riteMult = (1 + ((stats.mind ?? 10) - 10) * 0.035 + ((stats.faith ?? 10) - 10) * 0.04) * (1 + (m.rite ?? 0));
+    this.poise = this.maxPoise = 30 + Math.round((m.poise ?? 0) * 0.5); // armour steadies you, but never makes you unshakeable
+    this.rollP = ROLLS[b.roll];
+    this.burnResist = Math.max(0.1, 1 - (m.burnRes ?? 0) - ((stats.faith ?? 10) - 10) * 0.01);
+    this.frostResist = Math.max(0.1, 1 - (m.frostRes ?? 0) - ((stats.faith ?? 10) - 10) * 0.01);
+    this.poisonResist = Math.max(0.1, 1 - (m.poisonRes ?? 0) - ((stats.faith ?? 10) - 10) * 0.01);
+    if (this.hp > this.maxHp) this.hp = this.maxHp;
     this._scaleDamage();
   }
 
-  // Strength scales each weapon by its own `scale`: heavy weapons gain the most from it.
+  // Strength and Dexterity scale each weapon by its own `scale`, in the mix its fighting style favours:
+  // greatswords and hammers lean on Strength, daggers on Dexterity, swords and spears on both.
   _scaleDamage() {
+    const st = this.statsRef ?? {};
+    const [sw, dw] = STANCE_SCALING[this.weapon?.stance] ?? [0.7, 0.5];
+    const stat = ((st.strength ?? 10) - 10) * sw + ((st.dexterity ?? 10) - 10) * dw;
     // Hessa's smithing adds its own share on top (data/smithing.js).
-    this.dmgMult = (1 + ((this.statsRef.strength ?? 10) - 10) * 0.05 * (this.weapon?.scale ?? 1)) * upgradeMult(this.game.state?.upgrades?.[this.weaponId]);
+    this.dmgMult = (1 + stat * 0.05 * (this.weapon?.scale ?? 1)) * upgradeMult(this.game.state?.upgrades?.[this.weaponId]) * (1 + (this.mods?.dmg ?? 0));
+  }
+
+  // A blow's damage multiplier right now: heavy blows, and the last-stand bonus under a third of health.
+  hitMult(heavy) {
+    const m = this.mods ?? {};
+    return (heavy ? 1 + (m.heavy ?? 0) : 1) * (this.hp < this.maxHp / 3 ? 1 + (m.lowHp ?? 0) : 1);
   }
 
   // Equips gear by id: { right: weapon, left: shield | null, rite: rite | null }. Unknown ids fall back
@@ -268,7 +297,9 @@ export class Player extends Actor {
     this.t = 0;
     this.hitSet = new Set();
     this.swung = false;
-    this.hit = { dmg: def.dmg * this.dmgMult, poise: def.poise, reach: def.reach, arc: def.arc, heavy: def.heavy, height: def.height, yawOffset: def.yawOffset, frost: def.frost ?? WEAPONS[this.weaponId]?.frost, burn: def.burn ?? WEAPONS[this.weaponId]?.burn, poison: def.poison ?? WEAPONS[this.weaponId]?.poison };
+    const st = 1 + (this.mods?.status ?? 0), W = WEAPONS[this.weaponId];
+    const sv = (v) => (v ? v * st : v);
+    this.hit = { dmg: def.dmg * this.dmgMult * this.hitMult(def.heavy), poise: def.poise, reach: def.reach, arc: def.arc, heavy: def.heavy, height: def.height, yawOffset: def.yawOffset, frost: sv(def.frost ?? W?.frost), burn: sv(def.burn ?? W?.burn), poison: sv(def.poison ?? W?.poison), bleed: sv(def.bleed ?? W?.bleed) };
     if (!this.mounted) {
       const lock = this.game.lockTarget;
       if (lock) this.yaw = yawTo(this.pos.x, this.pos.z, lock.pos.x, lock.pos.z);
@@ -279,7 +310,7 @@ export class Player extends Actor {
 
   startRoll(mi) {
     if (this.stamina <= 0) return false;
-    this.stamina = Math.max(0, this.stamina - 18);
+    this.stamina = Math.max(0, this.stamina - 18 * (this.rollP?.stamina ?? 1) * (1 - Math.min(0.6, this.mods?.roll ?? 0)));
     this.staminaDelay = 0.7;
     this.t = 0;
     this.atk = null;
@@ -539,7 +570,7 @@ export class Player extends Actor {
   // cover comes through unabsorbed and breaks the guard.
   _block(hit) {
     const gs = this.guardStats;
-    const need = hit.dmg * gs.cost;
+    const need = hit.dmg * gs.cost * (1 - Math.min(0.6, this.mods?.guard ?? 0));
     const covered = need > 0 ? Math.min(1, this.stamina / need) : 1;
     this.stamina = Math.max(0, this.stamina - need);
     this.staminaDelay = Math.max(this.staminaDelay, 0.5);
@@ -575,7 +606,7 @@ export class Player extends Actor {
     const guard = this._guardOutcome(hit);
     if (guard === 'parry') return this._parry(hit);
     if (guard === 'block') return this._block(hit);
-    const dmg = hit.dmg * this._wardMult();
+    const dmg = hit.dmg * this._wardMult() * (1 - (this.mods?.absorb ?? 0));
     if (!this.god) this.hp -= dmg;
     this.game.events.emit('playerHurt', { ...hit, dmg });
     if (this.mounted && (hit.heavy || this.hp <= 0)) this.game.horse.dismount(true);
@@ -743,13 +774,13 @@ export class Player extends Actor {
     if (this.parryT > 0) this.parryT -= dt;
     if (this.guardRecoil > 0) this.guardRecoil -= dt;
     if (this.mounted || !this.game.input.pressed('guard')) return;
-    this.parryT = this.sincePress > PARRY_REARM ? this.guardStats.parryWindow : 0;
+    this.parryT = this.sincePress > PARRY_REARM ? this.guardStats.parryWindow + (this.mods?.parry ?? 0) : 0;
     this.sincePress = 0;
   }
 
   // Focus creeps back, cooldowns run down, and the ward and mending tick.
   _focusAndBuffs(dt) {
-    this.focus = Math.min(this.maxFocus, this.focus + FOCUS_REGEN * dt);
+    this.focus = Math.min(this.maxFocus, this.focus + (FOCUS_REGEN + (this.mods?.focusRegen ?? 0)) * dt);
     if (this.artCd > 0) this.artCd -= dt;
     if (this.riteCd > 0) this.riteCd -= dt;
     const g = this.game;
@@ -797,7 +828,7 @@ export class Player extends Actor {
       if (this.stamina <= 0) this.winded = true;
     }
     if (this.winded && this.stamina > 25) this.winded = false;
-    let speed = this.sprinting ? 7.4 : lock ? 3.8 : 4.6;
+    let speed = (this.sprinting ? 7.4 : lock ? 3.8 : 4.6) * (1 + (this.mods?.speed ?? 0)) * (this.build?.roll === 'overloaded' ? 0.7 : 1);
     if (this.game.world.isWater(this.pos.x, this.pos.z) || this.inLava) speed *= 0.55;
     speed *= this.frostSlow;
     this.vel.x = damp(this.vel.x, mi.x * speed, 12, dt);
@@ -822,16 +853,18 @@ export class Player extends Actor {
   }
 
   _roll(dt, mi) {
-    const u = this.t / ROLL_TIME;
-    const sp = 9.2 * Math.max(0, 1 - u * u);
+    // How you roll depends on what you carry (systems/Build.js ROLLS).
+    const R = this.rollP ?? { speed: 1, time: ROLL_TIME, iframes: 0.37 };
+    const u = this.t / R.time;
+    const sp = 9.2 * R.speed * Math.max(0, 1 - u * u);
     this.vel.set(this.rollDir.x * sp, 0, this.rollDir.z * sp);
-    this.invuln = this.t > 0.03 && this.t < 0.4;
+    this.invuln = this.t > 0.03 && this.t < R.iframes + (this.mods?.iframes ?? 0);
     if (this.t > 0.42 && this._take('light')) {
       this.state = 'move';
       this._light(mi, 'rolling');
       return;
     }
-    if (this.t >= ROLL_TIME) this.state = 'move';
+    if (this.t >= R.time) this.state = 'move';
   }
 
   _backstep(dt) {
@@ -928,7 +961,7 @@ export class Player extends Actor {
       r.struck = true;
       // The foe may have died or vanished mid-animation (a rest, a reset): then the blow simply misses.
       const wr = this.weapon.riposte ?? {};
-      const k = r.back ? 0.85 : 1; // from behind: a little less than a riposte
+      const k = (r.back ? 0.85 : 1) * (1 + (this.mods?.crit ?? 0)) * this.hitMult(true); // from behind: a little less than a riposte
       if (foe.alive && g.combat.strike(this, foe, { dmg: (wr.dmg ?? R.dmg) * (wr.crit ?? R.crit) * k * this.dmgMult, poise: 0, heavy: true, riposte: true })) {
         g.audio.play('riposte');
         g.cameraShake(0.5);
@@ -977,7 +1010,7 @@ export class Player extends Actor {
     if (!this.healed && this.t >= 0.6) {
       this.healed = true;
       this.flasks--;
-      this.hp = Math.min(this.maxHp, this.hp + 60);
+      this.hp = Math.min(this.maxHp, this.hp + 60 * (1 + (this.mods?.heal ?? 0)) * (1 + ((this.statsRef?.faith ?? 10) - 10) * 0.01));
       this.game.audio.play('heal');
       this.game.particles.emit({ x: this.pos.x, y: this.pos.y + 1, z: this.pos.z, count: 24, speed: 1.2, up: 1.8, color: 0xe8d070, color2: 0xfff6c8, life: [0.6, 1.1], size: [0.06, 0.12], jitter: 0.4, drag: 1 });
     }

@@ -3,6 +3,7 @@
 import { WEAPONS, SHIELDS } from './weapons.js';
 import { RITES } from './abilities.js';
 import { BIOME_LOOT } from './biomes.js';
+import { ARMOUR, TALISMANS } from './armour.js';
 
 export const LOOT = [
   // Early and right by the road: the buckler teaches blocking before the first sentry.
@@ -33,14 +34,39 @@ export const LOOT = [
   { gear: 'spirit_knight', x: 23, z: -346 },
   // The outer regions (data/biomes.js).
   ...BIOME_LOOT,
+  // Armour and talismans (data/armour.js), spread along the road so a build grows as you go.
+  { gear: 'wanderer_boots', x: 4, z: 214 },
+  { gear: 'long_road', x: 24, z: 160 },
+  { gear: 'hunter_mask', x: -58, z: 150 },
+  { gear: 'hunter_jerkin', x: -230, z: -160 },
+  { gear: 'hunter_boots', x: -201, z: -118 },
+  { gear: 'owl_feather', x: -140, z: -30 },
+  { gear: 'mystic_hat', x: -118, z: 82 },
+  { gear: 'mystic_robe', x: -150, z: -20 },
+  { gear: 'mystic_sandals', x: -108, z: 90 },
+  { gear: 'moonstone', x: -112, z: 92 },
+  { gear: 'mire_fang', x: -190, z: -105 },
+  { gear: 'heartstone', x: 146, z: 24 },
+  { gear: 'knight_helm', x: 0, z: -352 },
+  { gear: 'knight_plate', x: 26, z: -342 },
+  { gear: 'knight_greaves', x: -10, z: -362 },
+  { gear: 'bell_seal', x: 16, z: -186 },
+  { gear: 'rime_helm', x: 104, z: -500 },
+  { gear: 'rime_mail', x: 136, z: -476 },
+  { gear: 'rime_greaves', x: 112, z: -512 },
+  { gear: 'glass_eye', x: 120, z: -490 },
+  { gear: 'last_light', x: -6, z: -170 },
+  { gear: 'packmule', x: -64, z: 160 },
 ];
 
-// { id, slot: 'weapon' | 'shield' | 'rite', def } or null.
+// { id, slot: 'weapon' | 'shield' | 'rite' | 'armour' | 'talisman', def } or null.
 export function gearOf(id) {
   if (WEAPONS[id]) return { id, slot: 'weapon', def: WEAPONS[id] };
   if (SHIELDS[id]) return { id, slot: 'shield', def: SHIELDS[id] };
   if (RITES[id]) return { id, slot: 'rite', def: RITES[id] };
+  if (ARMOUR[id]) return { id, slot: 'armour', def: ARMOUR[id] };
+  if (TALISMANS[id]) return { id, slot: 'talisman', def: TALISMANS[id] };
   return null;
 }
 
-export const ALL_GEAR = [...Object.keys(WEAPONS), ...Object.keys(SHIELDS), ...Object.keys(RITES)];
+export const ALL_GEAR = [...Object.keys(WEAPONS), ...Object.keys(SHIELDS), ...Object.keys(RITES), ...Object.keys(ARMOUR), ...Object.keys(TALISMANS)];

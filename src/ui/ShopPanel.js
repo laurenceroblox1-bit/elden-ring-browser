@@ -1,11 +1,29 @@
 // Tamsin's wares (talk to her at the Oasis of Seven Palms, then E at her crates): smithing stones,
 // flask seeds (one more flask each, two at most) and a shield. Prices in ash. Closes with E, Esc or B.
 import { SHIELDS } from '../data/weapons.js';
+import { ARMOUR, TALISMANS } from '../data/armour.js';
 
 export const WARES = [
   { id: 'stone', name: 'Smithing Stone', desc: 'For Hessa\'s anvil in the Sunken Forge. "Dug out of the Wastes by someone braver than me."', price: 500 },
   { id: 'seed', name: 'Flask Seed', desc: 'A hard green seed that swells in water. Your flask holds one more draught for each (two at most).', price: 2500, max: 2 },
   { id: 'sunsteel_shield', name: SHIELDS.sunsteel_shield.name, desc: SHIELDS.sunsteel_shield.desc, price: 1500, gear: true },
+  { id: 'swiftwind', name: TALISMANS.swiftwind.name, desc: TALISMANS.swiftwind.desc, price: 1800, gear: true },
+  { id: 'flask_charm', name: TALISMANS.flask_charm.name, desc: TALISMANS.flask_charm.desc, price: 1400, gear: true },
+  { id: 'ash_purse', name: TALISMANS.ash_purse.name, desc: TALISMANS.ash_purse.desc, price: 2200, gear: true },
+  { id: 'hunters_charm', name: TALISMANS.hunters_charm.name, desc: TALISMANS.hunters_charm.desc, price: 1600, gear: true },
+  { id: 'ember_locket', name: TALISMANS.ember_locket.name, desc: TALISMANS.ember_locket.desc, price: 1600, gear: true },
+  { id: 'storm_cowl', name: ARMOUR.storm_cowl.name, desc: ARMOUR.storm_cowl.desc, price: 900, gear: true },
+  { id: 'storm_habit', name: ARMOUR.storm_habit.name, desc: ARMOUR.storm_habit.desc, price: 1500, gear: true },
+  { id: 'storm_wraps', name: ARMOUR.storm_wraps.name, desc: ARMOUR.storm_wraps.desc, price: 900, gear: true },
+  { id: 'sun_headcloth', name: ARMOUR.sun_headcloth.name, desc: ARMOUR.sun_headcloth.desc, price: 900, gear: true },
+  { id: 'sun_vestments', name: ARMOUR.sun_vestments.name, desc: ARMOUR.sun_vestments.desc, price: 1500, gear: true },
+  { id: 'sun_sandals', name: ARMOUR.sun_sandals.name, desc: ARMOUR.sun_sandals.desc, price: 900, gear: true },
+  { id: 'cinder_helm', name: ARMOUR.cinder_helm.name, desc: ARMOUR.cinder_helm.desc, price: 1400, gear: true },
+  { id: 'cinder_plate', name: ARMOUR.cinder_plate.name, desc: ARMOUR.cinder_plate.desc, price: 2400, gear: true },
+  { id: 'cinder_greaves', name: ARMOUR.cinder_greaves.name, desc: ARMOUR.cinder_greaves.desc, price: 1400, gear: true },
+  { id: 'court_crown', name: ARMOUR.court_crown.name, desc: ARMOUR.court_crown.desc, price: 1800, gear: true },
+  { id: 'court_mantle', name: ARMOUR.court_mantle.name, desc: ARMOUR.court_mantle.desc, price: 2400, gear: true },
+  { id: 'court_boots', name: ARMOUR.court_boots.name, desc: ARMOUR.court_boots.desc, price: 1200, gear: true },
 ];
 
 export class ShopPanel {

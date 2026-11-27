@@ -9,6 +9,8 @@
 import * as THREE from '../lib/three.js';
 import { mat, mesh, box, cyl, cone, ico, group, glowSprite } from './kit.js';
 import { pose } from './pose.js';
+import { ARMOUR, TALISMANS } from '../data/armour.js';
+import { buildArmourDisplay, buildTalismanDisplay } from './armour.js';
 
 // ---------- materials ----------
 
@@ -527,6 +529,10 @@ export function buildGearDisplay(id) {
     s.position.set(0, 0, 0);
     s.rotation.y = Math.PI / 2;
     g.add(s);
+  } else if (ARMOUR[id]) {
+    g.add(buildArmourDisplay(id));
+  } else if (TALISMANS[id]) {
+    g.add(buildTalismanDisplay());
   } else {
     // Rites: a little lantern-charm of light.
     g.add(mesh(ico(0.13, 0), mat(0xfff0c8, { emissive: 0xffb050, emissiveIntensity: 2.4 }), { shadow: false }));

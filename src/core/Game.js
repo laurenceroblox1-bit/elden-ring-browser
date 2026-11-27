@@ -52,6 +52,10 @@ import { LOOT, gearOf, ALL_GEAR } from '../data/loot.js';
 import { WEAPONS } from '../data/weapons.js';
 import { glowSprite, mesh, ico, mat } from '../models/kit.js';
 import { buildGearDisplay } from '../models/weapons.js';
+import { ARMOUR, TALISMANS, TALENTS, CLASSES } from '../data/armour.js';
+import { ARMOUR_SLOTS, talentPoints } from '../systems/Build.js';
+import { applyArmour } from '../models/armour.js';
+import { Creator } from '../ui/Creator.js';
 
 const tmp = new THREE.Vector3();
 const SCREENS = new Set(['pause', 'journal', 'shrine', 'equipment']); // modals with their own HUD screen
@@ -145,6 +149,7 @@ export class Game {
     this.photo = new PhotoMode(this.hud.root, this);
     this.tutorial = new Tutorial(this.hud.root, this);
     this.credits = new Credits(this.hud.root, this);
+    this.creator = new Creator(this.hud.root, this);
     this.touch = new Touch(this.hud.root, this);
 
     // Title backdrop: the first shrine, lit, with the Unbound standing by it.
@@ -271,9 +276,22 @@ export class Game {
 
   // ---------- state ----------
 
-  newGame() {
+  // A new journey, as the class chosen in the character creator (data/armour.js CLASSES).
+  newGame(cls = null, name = null) {
     Save.clear();
     this.state = newGameState();
+    const C = CLASSES[cls];
+    if (C) {
+      const st = this.state, g = st.gear;
+      st.cls = cls;
+      st.stats = { ...C.stats };
+      const own = (id) => { if (id && !g.owned.includes(id)) g.owned.push(id); };
+      for (const id of [C.gear.right, C.gear.left, C.gear.rite, ...C.armour, ...C.talismans, ...(C.extra ?? [])]) own(id);
+      g.right = C.gear.right; g.left = C.gear.left; g.rite = C.gear.rite;
+      for (const id of C.armour) g.armour[ARMOUR[id].slot] = id;
+      C.talismans.forEach((id, i) => { g.talismans[i] = id; });
+    }
+    if (name) this.state.name = String(name).slice(0, 24);
     this.quests.load(null);
     this._enterWorld();
     this.hud.banner('Ashen Vale', 'The Shrine of First Light', 'area', 4200);
@@ -376,6 +394,7 @@ export class Game {
     for (const s of this.world.shrines.values()) s.lit = st.shrinesLit.includes(s.id);
     this.player.applyStats(st.stats, st.flasksMax);
     this.player.equip(st.gear);
+    this.refreshArmour();
     this._clearPickups();
     for (const p of PICKUPS) if (!this.hasItem(p.item) && (!p.quest || this.quests.status(p.quest) !== 'done')) this.spawnPickup(p.item, p.x, p.z);
     for (const l of LOOT) if (!this.hasGear(l.gear)) this.spawnPickup(l.gear, l.x, l.z);
@@ -486,6 +505,74 @@ export class Game {
 
   hasGear(id) { return this.state.gear.owned.includes(id); }
 
+  // What the Unbound looks like it wears: each slot's transmogged look, else the piece itself.
+  wornArmour() {
+    const g = this.state?.gear ?? {}, out = {};
+    for (const s of ARMOUR_SLOTS) out[s] = g.transmog?.[s] ?? g.armour?.[s] ?? null;
+    return out;
+  }
+  wornArmourCode() {
+    const w = this.wornArmour();
+    return ARMOUR_SLOTS.map((s) => w[s] ?? '').join('.');
+  }
+
+  // Armour on the model and the whole build (stats, armour, talismans, talents) on the player.
+  refreshArmour() {
+    applyArmour(this.player.model, this.wornArmour());
+    this.player.refreshBuild();
+  }
+
+  // Wear the look of owned armour `id` over `slot` (null: show what's really worn). Stats don't change.
+  setTransmog(slot, id) {
+    const g = this.state.gear;
+    if (id && (!this.hasGear(id) || ARMOUR[id]?.slot !== slot)) return false;
+    g.transmog ??= {};
+    if (id && id !== g.armour[slot]) g.transmog[slot] = id;
+    else delete g.transmog[slot];
+    this.refreshArmour();
+    this.audio.play('equip');
+    this.save();
+    return true;
+  }
+
+  // Talents: one point per three levels; each needs the one before it in its branch.
+  talentPointsFree() {
+    return talentPoints(levelOf(this.state.stats)) - (this.state.talents?.length ?? 0);
+  }
+  takeTalent(id) {
+    const t = TALENTS[id], st = this.state;
+    st.talents ??= [];
+    if (!t || st.talents.includes(id) || (t.needs && !st.talents.includes(t.needs)) || this.talentPointsFree() < 1) return false;
+    st.talents.push(id);
+    this.refreshArmour();
+    this.audio.play('kindle');
+    this.save();
+    return true;
+  }
+
+  // Rebirth: every level point and talent back, to spend again. Costs ash, except the first time.
+  respecCost() {
+    return this.state.flags.reborn ? 300 + levelOf(this.state.stats) * 40 : 0;
+  }
+  respec(stats) {
+    const st = this.state, cost = this.respecCost();
+    const keys = ['vigor', 'endurance', 'strength', 'dexterity', 'mind', 'faith'];
+    const base = CLASSES[st.cls]?.stats ?? Object.fromEntries(keys.map((k) => [k, 10]));
+    const total = levelOf(st.stats), next = Object.fromEntries(keys.map((k) => [k, Math.max(base[k], Math.round(stats?.[k] ?? base[k]))]));
+    if (levelOf(next) !== total || st.ash < cost) return false;
+    st.ash -= cost;
+    st.stats = next;
+    st.talents = [];
+    st.flags.reborn = true;
+    this.player.applyStats(st.stats, st.flasksMax);
+    this.refreshArmour();
+    const p = this.player;
+    p.hp = p.maxHp; p.stamina = p.maxStamina; p.focus = p.maxFocus;
+    this.audio.play('kindle');
+    this.save();
+    return true;
+  }
+
   // Adds a weapon, shield or rite to what you own. Returns false if it was already yours.
   giveGear(id) {
     const info = gearOf(id);
@@ -524,8 +611,19 @@ export class Game {
     } else if (slot === 'rite') {
       if (id && gearOf(id)?.slot !== 'rite') return false;
       g.rite = id;
+    } else if (ARMOUR_SLOTS.includes(slot)) {
+      if (id && ARMOUR[id]?.slot !== slot) return false;
+      g.armour[slot] = id;
+      if (g.transmog?.[slot] === id) delete g.transmog[slot];
+    } else if (/^t[0-3]$/.test(slot)) {
+      if (id && !TALISMANS[id]) return false;
+      const i = +slot[1];
+      const was = g.talismans.indexOf(id);
+      if (id && was >= 0 && was !== i) g.talismans[was] = null; // one of each
+      g.talismans[i] = id;
     } else return false;
     this.player.equip(g);
+    this.refreshArmour();
     this.audio.play('equip');
     this.events.emit('equipped', { slot, id });
     this.save();
@@ -880,7 +978,7 @@ export class Game {
 
   onEnemyKilled(e) {
     if (e.ally) return; // a spirit ally fading is not a kill
-    this.addAsh(Math.round(e.ash * (this.journeyMul?.ash ?? 1)));
+    this.addAsh(Math.round(e.ash * (this.journeyMul?.ash ?? 1) * (1 + (this.player.mods?.ash ?? 0))));
     const k = (this.state.kills ??= {});
     k[e.tag] = (k[e.tag] ?? 0) + 1;
     if (e.chest !== undefined) this.chests.onMimicKilled(e);
