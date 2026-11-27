@@ -8,33 +8,33 @@ export const BINDINGS = {
   back: ['KeyS'],
   left: ['KeyA'],
   right: ['KeyD'],
-  sprint: ['ShiftLeft', 'ShiftRight', 'PadSprint'],
-  roll: ['Space', 'Pad0'], // A
-  jump: ['KeyG'], // on a gamepad: A while sprinting
-  light: ['Mouse0', 'Pad5'], // RB
-  heavy: ['KeyF', 'Pad7'], // RT
-  guard: ['Mouse2', 'Pad4'], // LB. Hold to guard; a fresh press opens a short parry window
-  art: ['KeyC', 'Pad6'], // LT: weapon art
-  rite: ['KeyV', 'Pad12'], // D-pad up: cast the equipped rite
-  lockOn: ['KeyQ', 'Mouse1', 'Pad11'], // R3
-  flask: ['KeyR', 'Pad2'], // X
-  interact: ['KeyE', 'Pad1'], // B
-  whistle: ['KeyH', 'Pad3'], // Y
-  journal: ['KeyJ', 'Pad8'], // Back / Select
-  equipment: ['KeyI', 'Pad13'], // D-pad down
-  map: ['KeyM', 'Pad15'], // D-pad right
+  sprint: ['ShiftLeft', 'ShiftRight', 'PadSprint', 'TouchSprint'],
+  roll: ['Space', 'Pad0', 'TouchRoll'], // A
+  jump: ['KeyG', 'TouchJump'], // on a gamepad: A while sprinting
+  light: ['Mouse0', 'Pad5', 'TouchLight'], // RB
+  heavy: ['KeyF', 'Pad7', 'TouchHeavy'], // RT
+  guard: ['Mouse2', 'Pad4', 'TouchGuard'], // LB. Hold to guard; a fresh press opens a short parry window
+  art: ['KeyC', 'Pad6', 'TouchArt'], // LT: weapon art
+  rite: ['KeyV', 'Pad12', 'TouchRite'], // D-pad up: cast the equipped rite
+  lockOn: ['KeyQ', 'Mouse1', 'Pad11', 'TouchLock'], // R3
+  flask: ['KeyR', 'Pad2', 'TouchFlask'], // X
+  interact: ['KeyE', 'Pad1', 'TouchUse'], // B
+  whistle: ['KeyH', 'Pad3', 'TouchWisp'], // Y
+  journal: ['KeyJ', 'Pad8', 'TouchJournal'], // Back / Select
+  equipment: ['KeyI', 'Pad13', 'TouchEquip'], // D-pad down
+  map: ['KeyM', 'Pad15', 'TouchMap'], // D-pad right
   testMenu: ['Backquote'],
   multiplayer: ['KeyN'],
   emoteWave: ['KeyZ', 'Pad14'], // D-pad left
   emoteBow: ['KeyX'],
   emoteSit: ['KeyB'],
   emoteCheer: ['KeyT'],
-  ping: ['KeyY'],
+  ping: ['KeyY', 'TouchPing'],
   photo: ['KeyO'],
-  quick: ['KeyU'],
+  quick: ['KeyU', 'TouchQuick'],
   wheel: ['KeyL'],
   chat: ['Enter', 'NumpadEnter'],
-  pause: ['Escape', 'KeyP', 'Pad9'], // Start
+  pause: ['Escape', 'KeyP', 'Pad9', 'TouchMenu'], // Start
   back: ['Pad1'], // B closes menus
   confirm: ['Pad0'], // A presses the focused menu button
   camLeft: ['ArrowLeft'],
@@ -159,7 +159,8 @@ export class Input {
     const y = (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0);
     const len = Math.hypot(x, y);
     if (len > 0) return { x: x / len, y: y / len, mag: 1 };
-    const m = this.pad.move;
+    let m = this.pad.move;
+    if (!(m.mag > 0)) m = this.touchMove ?? m; // the on-screen thumbstick (core/Touch.js)
     if (!(m.mag > 0)) return { x: 0, y: 0, mag: 0 };
     if (this.fullTilt) return { x: m.x / m.mag, y: m.y / m.mag, mag: 1 };
     return { x: m.x, y: m.y, mag: m.mag };

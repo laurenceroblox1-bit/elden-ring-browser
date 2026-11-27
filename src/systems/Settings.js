@@ -30,7 +30,7 @@ export const REBINDABLE = [
 // The bindings as the game shipped them, so a rebind can be undone.
 const ORIGINAL = Object.fromEntries(Object.entries(BINDINGS).map(([k, v]) => [k, [...v]]));
 const isPad = (c) => c.startsWith('Pad');
-const isMouse = (c) => c.startsWith('Mouse');
+const isMouse = (c) => c.startsWith('Mouse') || c.startsWith('Touch');
 
 export class Settings {
   constructor(game) {

@@ -548,3 +548,34 @@ kbd {
 @keyframes credits-scroll { to { transform: translateY(-100%); } }
 .look-opt.locked { opacity: 0.35; cursor: not-allowed; }
 .feat-prize { font-size: 0.75rem; color: var(--gold); }
+/* touch controls */
+.touch { position: absolute; inset: 0; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+.touch .t-zone, .touch .t-btn { pointer-events: auto; touch-action: none; }
+.t-zone { position: absolute; top: 0; bottom: 0; }
+.t-left { left: 0; width: 45%; }
+.t-right { right: 0; width: 55%; }
+.t-stick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(239, 226, 192, 0.35); background: rgba(20, 16, 12, 0.25); pointer-events: none; }
+.t-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(239, 226, 192, 0.45); transform: translate(-50%, -50%); }
+.t-btn { position: absolute; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 1px solid rgba(239, 226, 192, 0.45); background: rgba(20, 16, 12, 0.45); color: #efe2c0; font: 600 0.72rem/1 var(--font-body); padding: 0; }
+.t-btn.down { background: rgba(242, 213, 143, 0.5); color: #1a140e; }
+.t-buttons .t-btn { right: calc(var(--x) + env(safe-area-inset-right, 0px)); bottom: calc(var(--y) + env(safe-area-inset-bottom, 0px)); }
+.tb-light { --x: 22px; --y: 26px; width: 84px; height: 84px; font-size: 0.85rem; }
+.tb-heavy { --x: 118px; --y: 18px; }
+.tb-roll { --x: 22px; --y: 124px; }
+.tb-guard { --x: 186px; --y: 18px; }
+.tb-art { --x: 112px; --y: 92px; }
+.tb-rite { --x: 82px; --y: 170px; }
+.tb-jump { --x: 22px; --y: 196px; }
+.tb-lock { --x: 186px; --y: 92px; width: 48px; height: 48px; }
+.tb-flask { --x: 254px; --y: 18px; width: 50px; height: 50px; }
+.tb-use { --x: 152px; --y: 160px; width: 50px; height: 50px; }
+.tb-quick { --x: 254px; --y: 80px; width: 46px; height: 46px; }
+.tb-wisp { --x: 22px; --y: 262px; width: 44px; height: 44px; }
+.t-top { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); right: 8px; display: flex; gap: 6px; }
+.t-top .t-btn { position: static; width: auto; height: 32px; border-radius: 16px; padding: 0 12px; }
+.t-close { right: 16px; top: calc(12px + env(safe-area-inset-top, 0px)); width: auto; height: 40px; border-radius: 20px; padding: 0 18px; z-index: 50; }
+.touch.in-menu .t-zone, .touch.in-menu .t-buttons, .touch.in-menu .t-top, .touch.in-menu .t-stick { display: none; }
+#hud.touching .compass { top: 46px; }
+@media (max-width: 700px) { .t-btn { transform: scale(0.88); transform-origin: bottom right; } }
+#hud.touching .purse { bottom: auto; top: 46px; right: 10px; transform: scale(0.85); transform-origin: top right; }
+#hud.touching .tracker { top: 96px; }

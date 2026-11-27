@@ -112,7 +112,7 @@ const TEMPLATE = `
       <button class="btn" id="btn-title-credits">Credits</button>
       <div class="slot-row" role="radiogroup" aria-label="Save slot"></div>
     </div>
-    <p class="device-note">Ashen Vale needs a keyboard and mouse, or a gamepad.</p>
+    <p class="device-note">Play with a keyboard and mouse, a gamepad, or touch (on-screen controls appear on a phone or tablet).</p>
   </div>
   <div class="title-controls"><h2>Controls <span class="ctl-device">· Keyboard and mouse</span></h2><div class="ctl-grid">${controlsHTML(forTitle(CONTROLS))}</div></div>
 </section>

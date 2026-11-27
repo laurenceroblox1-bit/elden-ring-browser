@@ -61,6 +61,14 @@ Google Fonts fall back to system serif faces when offline.
 | Esc / P | Pause (graphics quality and sound toggles are here) |
 | ` (backquote) | Test menu (also in the pause menu) |
 
+### Touch (phones and tablets)
+
+On-screen controls appear the first time you touch the screen (and at once on a touch-first device);
+using a mouse or keyboard hides them again. Your left thumb lands a thumbstick wherever it touches (push
+it to the rim to sprint); drag on the right half to look. Buttons: Attack, Heavy, Roll, Guard (hold),
+Art, Rite, Jump, Lock, Flask, Use, Item and Wisp, with Menu, Map, Journal, Gear and Mark along the top.
+In any menu a Close button appears (Continue in a conversation). See `core/Touch.js`.
+
 ### Gamepad
 
 Any controller the browser exposes with the standard mapping (Xbox and PlayStation pads in

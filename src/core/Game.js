@@ -8,6 +8,7 @@ import { SettingsPanel } from '../ui/SettingsPanel.js';
 import { PhotoMode } from '../ui/PhotoMode.js';
 import { Tutorial } from '../systems/Tutorial.js';
 import { Credits } from '../ui/Credits.js';
+import { Touch } from './Touch.js';
 import { Settings } from '../systems/Settings.js';
 import { applyLook, cleanLook, cloakHex, unlock } from '../models/look.js';
 import { Events } from './Events.js';
@@ -144,6 +145,7 @@ export class Game {
     this.photo = new PhotoMode(this.hud.root, this);
     this.tutorial = new Tutorial(this.hud.root, this);
     this.credits = new Credits(this.hud.root, this);
+    this.touch = new Touch(this.hud.root, this);
 
     // Title backdrop: the first shrine, lit, with the Unbound standing by it.
     this.world.shrines.get('firstlight').lit = true;
@@ -1104,6 +1106,7 @@ export class Game {
   // ---------- loop ----------
 
   frame() {
+    this.touch?.update();
     const now = performance.now();
     this._adaptResolution((now - this.last) / 1000);
     const dt = Math.min(0.05, (now - this.last) / 1000);
