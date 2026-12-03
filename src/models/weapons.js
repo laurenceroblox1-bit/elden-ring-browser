@@ -409,6 +409,44 @@ const BUILD = {
   },
 };
 
+// Bows: the bow in the left hand (limbs along +Z, so a hand pointing up stands it upright), a nocked
+// arrow in the right.
+function bow(len, wood, wrap) {
+  const right = group();
+  right.add(mesh(box(0.025, 0.025, 0.7), M.wood(), { z: 0.3 }));
+  right.add(mesh(cone(0.035, 0.1, 4), M.iron(), { z: 0.69, rx: Math.PI / 2 }));
+  right.add(mesh(box(0.008, 0.06, 0.1), M.bone(), { z: -0.02 }));
+  const left = group();
+  left.add(mesh(box(0.06, 0.06, 0.16), wrap));
+  left.add(mesh(box(0.045, 0.05, len), wood, { z: len / 2 + 0.06, x: -0.05, ry: -0.12 }));
+  left.add(mesh(box(0.045, 0.05, len), wood, { z: -len / 2 - 0.06, x: -0.05, ry: 0.12 }));
+  left.add(mesh(box(0.008, 0.008, len * 2 + 0.1), mat(0xe8e0c8), { x: -0.17 }));
+  return { right, left };
+}
+Object.assign(BUILD, {
+  hunting_bow: () => bow(0.52, M.oak(), M.leather()),
+  warbow: () => bow(0.72, M.wood(), M.iron()),
+  // Glintwood Staff: a pale shaft, a crystal bound at its head.
+  glintwood_staff() {
+    const g = group();
+    g.add(mesh(box(0.05, 0.05, 1.5), mat(0xd8d0b8), { z: 0.35 }));
+    g.add(mesh(box(0.08, 0.08, 0.08), M.silver(), { z: 1.1 }));
+    g.add(mesh(ico(0.12, 0), M.violet(), { z: 1.24 }));
+    const glow = glowSprite(0xc0a0ff, 0.5, 0.7);
+    glow.position.z = 1.24;
+    g.add(glow);
+    return { right: g };
+  },
+  // Sunlit Seal: a gilded disc on a short haft.
+  sunlit_seal() {
+    const g = group();
+    g.add(mesh(box(0.045, 0.045, 0.24), M.leather(), { z: 0.0 }));
+    g.add(mesh(cyl(0.15, 0.15, 0.04, 10), M.sunBronze(), { z: 0.26, rx: Math.PI / 2 }));
+    g.add(mesh(cyl(0.07, 0.07, 0.05, 8), M.amber(), { z: 0.26, rx: Math.PI / 2 }));
+    return { right: g };
+  },
+});
+
 // Legendary weapons: their base weapon's model, lit from within in their own colour.
 for (const [id, w] of Object.entries(WEAPONS)) {
   if (!w.legendary || BUILD[id]) continue;
@@ -503,7 +541,7 @@ export const hasModel = (id) => !!(BUILD[id] || BUILD_SHIELD[id]);
 
 // Puts weapon `weaponId` in the rig's hands and shield `shieldId` (or none) on the left forearm.
 // Built models are cached on the rig, so swapping back and forth allocates nothing new.
-export function equipModel(r, weaponId, shieldId) {
+export function equipModel(r, weaponId, shieldId, offhandId = null) {
   const g = (r.gear ??= { cache: new Map(), parts: [] });
   for (const o of g.parts) o.parent?.remove(o);
   g.parts.length = 0;
@@ -517,6 +555,12 @@ export function equipModel(r, weaponId, shieldId) {
   if (w.left) {
     r.armL.hand.add(w.left);
     g.parts.push(w.left);
+  }
+  if (offhandId && BUILD[offhandId]) {
+    // A second one-handed weapon in the left hand: its own copy (the right may hold the same model).
+    const o = get(`off:${offhandId}`, () => BUILD[offhandId]().right);
+    r.armL.hand.add(o);
+    g.parts.push(o);
   }
   if (shieldId) {
     const s = get(shieldId, () => BUILD_SHIELD[shieldId]());
@@ -772,6 +816,10 @@ export const MOVE_POSES = {
   // Art: Toll of Silence
   tollRaise: m2({ at: [-0.08, 1.02, 0.16], dir: [0, 1, 0.08] }, { torsoX: -0.3, headX: -0.35, hipsH: 0.03 }),
   tollSlam: m2({ at: [-0.14, 0.1, 0.44], dir: [0, -0.85, 0.52] }, { torsoX: 0.75, headX: -0.25, hipsH: -0.4, lRx: -0.7, kR: 0.95, lLx: 0.4, kL: 0.75 }),
+
+  // Bows: nock at the bow, then draw the string back to the cheek with the bow arm straight out.
+  bowDraw: [held({ R: { at: [0.02, 0.44, 0.42], dir: [0, 0, 1] }, L: { at: [0.1, 0.44, 0.62], dir: [0, 1, 0.08] } }, { torsoY: 0.35 }),
+    held({ R: { at: [-0.14, 0.5, 0.1], dir: [0.15, -0.02, 1] }, L: { at: [0.12, 0.46, 0.66], dir: [0, 1, 0.08] } }, { torsoY: 0.4, headX: 0.05 })],
 
   // Rites: the left hand gathers the light, then thrusts it out (overlaid on the stance, see ARM_L)
   castGather: held({ R: { at: [-0.3, 0.05, 0.25], dir: [0, 0, 1] }, L: { at: [0.1, 0.4, 0.28], dir: [-0.3, 0.9, 0.2] } }),

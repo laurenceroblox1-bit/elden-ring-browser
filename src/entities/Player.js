@@ -13,6 +13,7 @@ import { upgradeMult } from '../data/smithing.js';
 import { clamp, damp, dampK, dampAngle, yawTo, angleDiff, easeOut, easeInOut } from '../core/math.js';
 import { computeBuild, ROLLS } from '../systems/Build.js';
 import { INFUSIONS, tearMult } from '../data/consumables.js';
+import { ARROWS, BASH, GUARD_COUNTER_WINDOW, PARRY_COUNTER_WINDOW, CHARGE_MAX } from '../data/combat.js';
 
 // How much of a weapon's scaling comes from Strength and from Dexterity, by fighting style.
 const STANCE_SCALING = { great: [1, 0.25], maul: [1.1, 0.1], blade: [0.55, 0.8], spear: [0.6, 0.7], fangs: [0.2, 1.1] };
@@ -170,7 +171,13 @@ export class Player extends Actor {
     this.maxStamina = 90 + ((stats.endurance ?? 10) - 10) * 6 + (m.stamina ?? 0);
     this.maxFocus = 60 + ((stats.mind ?? 10) - 10) * 6 + (m.focus ?? 0);
     // Rites draw on Mind and Faith.
-    this.riteMult = (1 + ((stats.mind ?? 10) - 10) * 0.035 + ((stats.faith ?? 10) - 10) * 0.04) * (1 + (m.rite ?? 0));
+    // Catalysts in either hand strengthen rites; sorceries need a staff and lean on Mind.
+    const cats = [this.weapon, this.offhand].filter((w) => w?.catalyst);
+    const cat = cats.reduce((k, w) => k + (w.catBoost ?? 0) + (w.faithBoost ?? 0) * ((stats.faith ?? 10) - 10), 0);
+    this.hasStaff = cats.some((w) => w.catalyst === 'sorcery');
+    this.riteMult = (1 + ((stats.mind ?? 10) - 10) * 0.035 + ((stats.faith ?? 10) - 10) * 0.04) * (1 + (m.rite ?? 0)) * (1 + cat);
+    this.sorceryMult = (1 + ((stats.mind ?? 10) - 10) * 0.055) * (1 + (m.rite ?? 0)) * (1 + cat);
+    this.bleedResist = Math.max(0.1, 1 - (m.bleedRes ?? 0) - ((stats.vigor ?? 10) - 10) * 0.01);
     this.poise = this.maxPoise = 30 + Math.round((m.poise ?? 0) * 0.5); // armour steadies you, but never makes you unshakeable
     this.rollP = ROLLS[b.roll];
     this.burnResist = Math.max(0.1, 1 - (m.burnRes ?? 0) - ((stats.faith ?? 10) - 10) * 0.01);
@@ -188,9 +195,10 @@ export class Player extends Actor {
     const inf = this.infusion = INFUSIONS[this.game.state?.infusions?.[this.weaponId]] ?? null;
     let [sw, dw] = STANCE_SCALING[this.weapon?.stance] ?? [0.7, 0.5];
     if (inf) { sw *= inf.str ?? 1; dw *= inf.dex ?? 1; }
+    if (this.twoHanding) sw *= 1.5; // both hands on the hilt: Strength counts for half again
     const stat = ((st.strength ?? 10) - 10) * sw + ((st.dexterity ?? 10) - 10) * dw + ((st.faith ?? 10) - 10) * (inf?.faith ?? 0);
     // Hessa's smithing adds its own share on top (data/smithing.js).
-    this.dmgMult = (1 + stat * 0.05 * (this.weapon?.scale ?? 1)) * upgradeMult(this.game.state?.upgrades?.[this.weaponId]) * (1 + (this.mods?.dmg ?? 0)) * (inf?.dmg ?? 1);
+    this.dmgMult = (1 + stat * 0.05 * (this.weapon?.scale ?? 1)) * upgradeMult(this.game.state?.upgrades?.[this.weaponId]) * (1 + (this.mods?.dmg ?? 0)) * (inf?.dmg ?? 1) * (this.twoHanding ? 1.1 : 1);
   }
 
   // A draught or oil: { id, t, max, mods }. The same id replaces the old one.
@@ -211,16 +219,24 @@ export class Player extends Actor {
   equip({ right = STARTING_WEAPON, left = null, rite = null }) {
     this.weaponId = WEAPONS[right] ? right : STARTING_WEAPON;
     this.weapon = WEAPONS[this.weaponId];
-    this.shieldId = this.weapon.hands === 1 && SHIELDS[left] ? left : null;
+    // Two-handing a one-handed weapon (G): no shield or off-hand weapon, more from Strength.
+    this.twoHanding = !!this.game.state?.twoHand && this.weapon.hands === 1;
+    const oneHand = this.weapon.hands === 1 && !this.twoHanding;
+    this.shieldId = oneHand && SHIELDS[left] ? left : null;
     this.shield = this.shieldId ? SHIELDS[this.shieldId] : null;
+    // A one-handed weapon in the left hand: paired blows (light attacks strike with both).
+    this.offhandId = oneHand && WEAPONS[left]?.hands === 1 && left !== this.weaponId ? left : null;
+    this.offhand = this.offhandId ? WEAPONS[this.offhandId] : null;
     this.riteId = RITES[rite] ? rite : null;
     this.rite = this.riteId ? RITES[this.riteId] : null;
-    this.art = ARTS[this.weapon.art] ?? null;
+    // A weapon's art can be swapped for another you've learned (Equipment); legendaries keep their own.
+    const artOf = this.game.state?.artOf?.[this.weaponId];
+    this.art = ARTS[!this.weapon.legendary && artOf ? artOf : this.weapon.art] ?? null;
     this.moves = this.weapon.moves;
     this.stance = STANCES[this.weapon.stance];
     this.guardKit = guardPoses(this.weapon.stance, this.shield);
     this.guardStats = { ...(this.shield ? this.shield.guard : this.weapon.guard) };
-    equipModel(this.model, this.weaponId, this.shieldId);
+    equipModel(this.model, this.weaponId, this.shieldId, this.offhandId);
     this._scaleDamage();
     // Whatever was mid-swing used the old weapon's timings: settle back to standing.
     if (['attack', 'art', 'guard'].includes(this.state)) {
@@ -306,9 +322,10 @@ export class Player extends Actor {
 
   // ---------- actions ----------
 
-  startAttack(name, mi = this.moveIntent()) {
+  startAttack(name, mi = this.moveIntent(), over = null) {
     if (this.stamina <= 0) return false;
-    const def = name === 'mounted' ? MOUNTED : this.moves[name] ?? this.moves.light1;
+    let def = name === 'mounted' ? MOUNTED : name === 'bash' ? BASH : this.moves[name] ?? this.moves.light1;
+    if (over) def = { ...def, ...over };
     this.stamina = Math.max(0, this.stamina - def.stamina);
     this.staminaDelay = 0.75;
     this.state = this.mounted ? 'mounted' : 'attack';
@@ -327,6 +344,24 @@ export class Player extends Actor {
       return v ? v * st : undefined;
     };
     this.hit = { dmg: def.dmg * this.dmgMult * this.hitMult(def.heavy), poise: def.poise, reach: def.reach, arc: def.arc, heavy: def.heavy, height: def.height, yawOffset: def.yawOffset, frost: sv('frost'), burn: sv('burn'), poison: sv('poison'), bleed: sv('bleed') };
+    const light = /^(light|rolling)/.test(name);
+    // Paired weapons: the off hand's blade follows the main one on every light attack.
+    if (this.offhand && light) {
+      const o = this.offhand;
+      this.hit.dmg += o.moves.light1.dmg * 0.5 * this.dmgMult;
+      for (const k of ['frost', 'burn', 'poison', 'bleed']) if (o[k]) this.hit[k] = (this.hit[k] ?? 0) + o[k] * 0.6;
+    }
+    // A light attack straight after a parry: the parry counter, hard and fast.
+    if (light && this.parryCounterT > 0) {
+      this.parryCounterT = 0;
+      this.hit.dmg *= 1.6;
+      this.hit.poise *= 2;
+      this.game.events.emit('parryCounter');
+    }
+    if (over?.counter) this.game.events.emit('guardCounter');
+    // A held heavy can be drawn out for a harder blow (CHARGE_MAX).
+    this.charge = 0;
+    this.chargeable = !!def.heavy && !this.mounted && !over?.counter;
     if (!this.mounted) {
       const lock = this.game.lockTarget;
       if (lock) this.yaw = yawTo(this.pos.x, this.pos.z, lock.pos.x, lock.pos.z);
@@ -460,7 +495,7 @@ export class Player extends Actor {
     this.state = 'riposte';
     this.t = 0;
     this.atk = null;
-    this.rip = { target: foe, stabbed: false, struck: false, back };
+    this.rip = { target: foe, stabbed: false, struck: false, back, sneak: back && this.crouching };
     this.yaw = yawTo(this.pos.x, this.pos.z, foe.pos.x, foe.pos.z);
     this.vel.set(0, 0, 0);
     this.invuln = true;
@@ -468,8 +503,48 @@ export class Player extends Actor {
     return true;
   }
 
+  // ---------- bows ----------
+
+  // The arrow nocked: the chosen kind if any are left, else plain.
+  arrowKind() {
+    const s = this.game.state, k = s.arrow ?? 'arrow';
+    return k !== 'arrow' && !(s.inventory?.[k] > 0) ? 'arrow' : k;
+  }
+
+  // C with a bow: the next arrow you carry.
+  cycleArrow() {
+    const s = this.game.state, have = Object.keys(ARROWS).filter((k) => k === 'arrow' || s.inventory?.[k] > 0);
+    s.arrow = have[(have.indexOf(this.arrowKind()) + 1) % have.length];
+    this.game.hud.toast(`Nocked: ${ARROWS[s.arrow].name}${s.arrow === 'arrow' ? '' : ` (${s.inventory[s.arrow]})`}`);
+    this.game.audio.play('ui');
+    return false;
+  }
+
+  _shoot(power) {
+    const g = this.game, W = this.weapon, kind = this.arrowKind(), A = ARROWS[kind];
+    if (kind !== 'arrow') {
+      if (--g.state.inventory[kind] <= 0) delete g.state.inventory[kind];
+    }
+    const yaw = this.yaw, x = this.pos.x + Math.sin(yaw) * 0.6, z = this.pos.z + Math.cos(yaw) * 0.6, y = this.pos.y + 1.45;
+    let dx = Math.sin(yaw), dy = 0.02, dz = Math.cos(yaw);
+    const t = g.lockTarget;
+    if (t?.alive) {
+      const tx = t.pos.x - x, ty = t.pos.y + t.height * 0.55 - y, tz = t.pos.z - z, d = Math.hypot(tx, ty, tz) || 1;
+      dx = tx / d; dy = ty / d + d * 0.004; dz = tz / d; // a touch of lift against the drop
+    }
+    const st = 1 + (this.mods?.status ?? 0);
+    const sv = (k) => (A[k] ? A[k] * st : undefined);
+    g.projectiles.spawn(this, {
+      kind: 'arrow', x, y, z, dirX: dx, dirY: dy, dirZ: dz, speed: W.bow.speed * (0.8 + power * 0.15), life: 2.2, radius: 0.28, gravity: 4,
+      color: A.color, sound: 'boltHit',
+      hit: { dmg: W.bow.dmg * power * (A.dmg ?? 1) * this.dmgMult, poise: 8 * power, heavy: power > 1.6, frost: sv('frost'), burn: sv('burn'), poison: sv('poison'), bleed: sv('bleed') },
+    });
+    this.stats.arrows = (this.stats.arrows ?? 0) + 1;
+  }
+
   // Weapon art (C). False if it can't start; a short focus never wastes the stamina.
   startArt(mi) {
+    if (this.weapon.bow) return this.cycleArrow();
     if (this.mounted || !this.art || this.artCd > 0 || this.stamina <= 0) return false;
     if (this.focus < this.art.focus) return this._noFocus();
     this.artCd = this.art.cooldown;
@@ -488,6 +563,10 @@ export class Player extends Actor {
       return false;
     }
     if (this.riteCd > 0) return false;
+    if (this.rite.school === 'sorcery' && !this.hasStaff) {
+      this.game.hud.toast('Sorceries need a staff in either hand.');
+      return false;
+    }
     if (this.focus < this.rite.focus) return this._noFocus();
     this.riteCd = this.rite.cooldown;
     this.stats.rites++;
@@ -584,6 +663,7 @@ export class Player extends Actor {
 
   _parry(hit) {
     this.parryT = 0;
+    this.parryCounterT = PARRY_COUNTER_WINDOW;
     this.guardRecoil = 0.16;
     this.stats.parries++;
     this.game.tally?.('parries');
@@ -625,6 +705,7 @@ export class Player extends Actor {
     const a = hit.attacker;
     if (gs.thorns && a?.addPoison && a.pos && Math.hypot(a.pos.x - this.pos.x, a.pos.z - this.pos.z) < 6) a.addPoison(gs.thorns);
     this.stats.blocks++;
+    this.sinceBlock = 0;
     return 'block';
   }
 
@@ -724,6 +805,8 @@ export class Player extends Actor {
 
   update(dt) {
     this.t += dt;
+    this.sinceBlock = (this.sinceBlock ?? 9) + dt;
+    if (this.parryCounterT > 0) this.parryCounterT -= dt;
     if (this.state === 'downed') {
       // Down, waiting for a friend: give in with E, or bleed out.
       this.downT -= dt;
@@ -752,6 +835,13 @@ export class Player extends Actor {
 
     const mi = this.moveIntent();
     const lock = this.game.lockTarget;
+    // K crouches (stealth); G takes the weapon in both hands.
+    if (this.game.input.pressed('crouch') && !this.mounted) {
+      this.crouching = !this.crouching;
+      this.game.hud.toast(this.crouching ? 'Crouching: idle foes notice you later.' : 'Standing.');
+    }
+    if (this.state !== 'move') this.crouching = false;
+    if (this.game.input.pressed('twoHand') && ['move', 'guard'].includes(this.state)) this.game.toggleTwoHand?.();
     this.sprinting = false;
     this.invuln = false;
     if (this.graceT > 0) { this.graceT -= dt; this.invuln = true; }
@@ -846,6 +936,13 @@ export class Player extends Actor {
 
   _move(dt, mi, lock) {
     const input = this.game.input;
+    // Walked off a ledge: falling, and an attack on the way down plunges.
+    if (!this.onGround && this.vy < -3 && !this.mounted) {
+      this.state = 'jump';
+      this.t = 0.1;
+      this.plunge = false;
+      return;
+    }
     if (this._take('jump') && this.startJump(mi)) return;
     if (this._take('roll') && this.startRoll(mi)) return;
     if (this._take('light') && this._light(mi)) return;
@@ -864,7 +961,8 @@ export class Player extends Actor {
       if (this.stamina <= 0) this.winded = true;
     }
     if (this.winded && this.stamina > 25) this.winded = false;
-    let speed = (this.sprinting ? 7.4 : lock ? 3.8 : 4.6) * (1 + (this.mods?.speed ?? 0)) * (this.build?.roll === 'overloaded' ? 0.7 : 1);
+    if (this.sprinting) this.crouching = false; // breaking into a run stands you up
+    let speed = (this.sprinting ? 7.4 : lock ? 3.8 : 4.6) * (1 + (this.mods?.speed ?? 0)) * (this.build?.roll === 'overloaded' ? 0.7 : 1) * (this.crouching ? 0.5 : 1);
     if (this.game.world.isWater(this.pos.x, this.pos.z) || this.inLava) speed *= 0.55;
     speed *= this.frostSlow;
     this.vel.x = damp(this.vel.x, mi.x * speed, 12, dt);
@@ -923,11 +1021,20 @@ export class Player extends Actor {
     }
     this.vel.x = damp(this.vel.x, this.forwardX * lunge, 16, dt);
     this.vel.z = damp(this.vel.z, this.forwardZ * lunge, 16, dt);
+    // Charging: while heavy is held the windup waits, up to CHARGE_MAX, and the blow grows.
+    if (this.chargeable && !this.swung && t < tw && this.charge < CHARGE_MAX && this.game.input.held('heavy')) {
+      this.charge += dt;
+      this.t -= dt;
+      if (Math.random() < dt * 30) this.game.particles.emit({ x: this.pos.x + this.forwardX * 0.3, y: this.pos.y + 1.4, z: this.pos.z + this.forwardZ * 0.3, count: 1, speed: 0.8, up: 0.6, color: 0xffd080, color2: 0xffffff, life: [0.2, 0.4], size: [0.05, 0.1], jitter: 0.4 });
+    }
     if (!this.swung && t >= tw) {
       this.swung = true;
       this.game.audio.play(d.sfx);
+      const k = 1 + (this.charge / CHARGE_MAX) * 0.6;
+      if (this.hit && k > 1) { this.hit.dmg *= k; this.hit.poise *= k; }
+      if (d.shoot) this._shoot(d.shoot * k);
     }
-    if (t >= tw && t < ta) this.game.combat.melee(this, this.hit, this.hitSet);
+    if (t >= tw && t < ta && !d.shoot) this.game.combat.melee(this, this.hit, this.hitSet);
     if (t >= ta) {
       if (d.next && t >= ta + 0.04 && this._take('light')) {
         const keep = this.atkGuard && this.game.input.held('guard');
@@ -959,7 +1066,16 @@ export class Player extends Actor {
         if (this.startAttack('light1', mi)) { this.atkGuard = true; return; }
       } else if (this._light(mi)) return;
     }
-    if (this._take('heavy') && this.startAttack('heavy', mi)) return;
+    if (this._take('heavy')) {
+      // Just blocked a blow: the guard counter, a quick heavy that shoves back.
+      if (this.sinceBlock < GUARD_COUNTER_WINDOW) {
+        const h = this.moves.heavy;
+        if (this.startAttack('heavy', mi, { windup: h.windup * 0.45, dmg: h.dmg * 1.25, poise: h.poise * 1.6, counter: true })) return;
+      } else if (this.shield) {
+        // Shield up: bash with it, then straight back behind it.
+        if (this.startAttack('bash', mi)) { this.atkGuard = true; return; }
+      } else if (this.startAttack('heavy', mi)) return;
+    }
     if (this._take('art') && this.startArt(mi)) return;
     if (this._take('rite') && this.startRite(mi)) return;
     if (this._take('flask') && this.startHeal()) return;
@@ -997,7 +1113,7 @@ export class Player extends Actor {
       r.struck = true;
       // The foe may have died or vanished mid-animation (a rest, a reset): then the blow simply misses.
       const wr = this.weapon.riposte ?? {};
-      const k = (r.back ? 0.85 : 1) * (1 + (this.mods?.crit ?? 0)) * this.hitMult(true); // from behind: a little less than a riposte
+      const k = (r.back ? 0.85 * (r.sneak ? 1.35 : 1) : 1) * (1 + (this.mods?.crit ?? 0)) * this.hitMult(true); // from behind: a little less than a riposte
       if (foe.alive && g.combat.strike(this, foe, { dmg: (wr.dmg ?? R.dmg) * (wr.crit ?? R.crit) * k * this.dmgMult, poise: 0, heavy: true, riposte: true })) {
         g.audio.play('riposte');
         g.cameraShake(0.5);
@@ -1174,6 +1290,7 @@ export class Player extends Actor {
         this.gait += dt * (2.2 + speed * 1.35);
         addGait(p, this.gait, amp, 0.5);
         p.torsoX += Math.sin(this.game.time * 2) * 0.02;
+        if (this.crouching) { p.torsoX += 0.45; p.headX -= 0.3; p.lRx = (p.lRx ?? 0) - 0.7; p.lLx = (p.lLx ?? 0) - 0.7; p.kR = (p.kR ?? 0) + 1.1; p.kL = (p.kL ?? 0) + 1.1; pivotOverride = { x: 0, h: -0.28 }; }
         this._footsteps(amp);
         break;
       }

@@ -598,6 +598,32 @@ export class Game {
     return true;
   }
 
+  // G-less toggle (Tab): both hands on a one-handed weapon, the shield or off-hand slung on the back.
+  toggleTwoHand() {
+    const w = WEAPONS[this.state.gear.right];
+    if (w.hands > 1) return this.hud.toast(`The ${w.name} is always held in both hands.`);
+    this.state.twoHand = !this.state.twoHand;
+    this.player.equip(this.state.gear);
+    this.audio.play('equip');
+    this.hud.toast(this.state.twoHand ? `Both hands on the ${w.name}: Strength counts for more.` : `The ${w.name} back in one hand.`);
+    this.hud.refresh?.();
+  }
+
+  // Arts a weapon can be given instead of its own: those of every non-legendary weapon you own.
+  learnedArts() {
+    return [...new Set(this.state.gear.owned.map((id) => WEAPONS[id]).filter((w) => w && !w.legendary && w.art).map((w) => w.art))];
+  }
+
+  setArt(weaponId, artId) {
+    const w = WEAPONS[weaponId];
+    if (!w || w.legendary || !this.learnedArts().includes(artId)) return false;
+    if (artId === w.art) delete this.state.artOf[weaponId];
+    else (this.state.artOf ??= {})[weaponId] = artId;
+    this.player.equip(this.state.gear);
+    this.save();
+    return true;
+  }
+
   // Puts owned gear `id` in `slot` ('right' | 'left' | 'rite'), or empties the slot with id null.
   // A two-handed weapon stows the shield; a shield takes a one-handed weapon, or it can't be raised.
   equip(slot, id) {
@@ -606,12 +632,18 @@ export class Game {
     if (slot === 'right') {
       if (!WEAPONS[id]) return false;
       g.right = id;
+      if (g.left === id) g.left = null;
       if (WEAPONS[id].hands > 1 && g.left) {
         g.left = null;
         this.hud.toast('Both hands on the weapon: your shield is stowed.');
       }
     } else if (slot === 'left') {
-      if (id && gearOf(id)?.slot !== 'shield') return false;
+      // The left hand takes a shield, or a second one-handed weapon (paired blows, or a catalyst).
+      const off = WEAPONS[id];
+      if (id && gearOf(id)?.slot !== 'shield' && !(off?.hands === 1 && id !== g.right)) {
+        if (off) this.hud.toast(off.hands > 1 ? `The ${off.name} needs both hands.` : 'That is already in your right hand.');
+        return false;
+      }
       if (id && WEAPONS[g.right].hands > 1) {
         this.hud.toast(`The ${WEAPONS[g.right].name} needs both hands.`);
         return false;

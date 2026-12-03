@@ -195,7 +195,7 @@ export class Foe extends Actor {
         this.want.z = Math.cos(hy) * this.returnSpeed;
         this.hp = Math.min(this.maxHp, this.hp + 30 * dt);
         if (c.fromHome < 1.5) { this._setState('idle'); this.yaw = this.spawn.yaw ?? this.yaw; }
-        else if (c.p.alive && c.dist < 7 && c.fromHome < this.leash - 8) this._engage();
+        else if (c.p.alive && c.dist * (c.p.crouching ? 1.9 : 1) < 7 && c.fromHome < this.leash - 8) this._engage();
         break;
       }
       case 'dead':

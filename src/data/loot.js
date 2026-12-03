@@ -4,6 +4,7 @@ import { WEAPONS, SHIELDS } from './weapons.js';
 import { RITES } from './abilities.js';
 import { BIOME_LOOT } from './biomes.js';
 import { ARMOUR, TALISMANS } from './armour.js';
+import { COMBAT_LOOT } from './combat.js'; // also adds bows, catalysts, sorceries and arrows to the tables
 
 export const LOOT = [
   // Early and right by the road: the buckler teaches blocking before the first sentry.
@@ -58,6 +59,8 @@ export const LOOT = [
   { gear: 'last_light', x: -6, z: -170 },
   { gear: 'packmule', x: -64, z: 160 },
 ];
+
+LOOT.push(...COMBAT_LOOT);
 
 // { id, slot: 'weapon' | 'shield' | 'rite' | 'armour' | 'talisman', def } or null.
 export function gearOf(id) {

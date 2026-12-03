@@ -116,6 +116,8 @@ export class Combat {
     // Fire and poison build the same way.
     if (h.burn && result !== 'parry' && target.alive) target.addBurn?.(result === 'block' ? (target.guardStats?.fireWard ? 0 : h.burn * 0.35) : h.burn);
     if (h.poison && result !== 'parry' && target.alive) target.addPoison?.(result === 'block' ? h.poison * 0.35 : h.poison);
+    // Bleed: only blows that land open wounds.
+    if (h.bleed && result !== 'parry' && result !== 'block' && target.alive) target.addBleed?.(h.bleed);
     this.feedback(attacker, target, h, result);
     return result;
   }

@@ -58,6 +58,8 @@ Google Fonts fall back to system serif faces when offline.
 | Z / X / B / T | Emotes: wave, bow, sit (until you move), cheer. Other players see them |
 | O | Photo mode |
 | U / L | Use the belt item / pick the next one |
+| Tab | Hold a one-handed weapon in both hands (or back in one) |
+| K | Crouch: idle foes notice you later, backstabs cut deeper |
 | Y | Mark the spot you're looking at (or the foe you're locked on to). Other players see the mark in your cloak colour, on the ground and on their compass |
 | Esc / P | Pause (graphics quality and sound toggles are here) |
 | ` (backquote) | Test menu (also in the pause menu) |
@@ -520,6 +522,35 @@ The story runs through the whole journey. Its text is in `src/data/story.js` and
 
 The data is in `src/data/consumables.js` and the logic in `src/systems/Crafting.js`. Buffs are handled by `Player.addBuff`.
 
+## More ways to fight
+
+- **Bleed.** Cutting weapons (Twin Fangs, the cutlass and cleaver, scythes, the hatchet, Ashmaw's
+  Fang) build bleeding. At full buildup the wound opens: 15% of a foe's health plus a flat 22 at once
+  (6% for great foes). Barbed arrows bleed too. You resist a little with Vigor.
+- **Paired weapons.** Put a second one-handed weapon in your left hand. Light attacks then strike
+  with both: half the off-hand's light damage is added, with its bleed or element.
+- **Two hands (Tab).** Grip a one-handed weapon in both hands: Strength counts for half again and
+  damage rises 10%, but the shield or off-hand is slung on your back.
+- **Charged heavies.** Hold heavy and the windup waits up to 0.7 s; the blow lands up to 60% harder.
+- **Guard counter.** Press heavy within 0.75 s of blocking a hit for a fast heavy that shoves back.
+- **Parry counter.** A light attack within 1.1 s of a parry hits for 1.6× damage and double poise.
+- **Shield bash.** With a shield raised and nothing just blocked, heavy bashes with it (big poise
+  damage) and you go straight back behind the shield.
+- **Bows.** The Hunting Bow (by Edda's lodge) and the Dunmarrow Warbow (on the castle wall walk).
+  Light looses an arrow, hold heavy to draw a stronger one, C picks the arrow. Plain arrows never run
+  out. Fire, frost, venom, barbed and storm arrows are crafted at a shrine from materials (Tamsin
+  sells the first four in fives) and aim at your locked target.
+- **Catalysts and sorcery.** The Glintwood Staff (Pell's workshop) is needed for sorceries and
+  strengthens them 15%; the Sunlit Seal (by Brother Aldous) strengthens rites, more with Faith. Either
+  can sit in the left hand behind a sword. Three sorceries lie about the Vale: Glint Shard, Rime Lance
+  and Glint Comet. Sorceries scale with Mind.
+- **Swappable arts.** In Equipment, pick the art of the weapon in your right hand from the arts of
+  every weapon you own (legendaries keep theirs).
+- **Falling attacks.** Walk off a ledge and attack on the way down for a plunge.
+- **Stealth (K).** Crouching halves your speed, makes idle foes notice you at about half the
+  distance, and a backstab from a crouch hits 35% harder.
+- **Resistances.** The Equipment footer shows how much bleed, frost, burn and poison you shrug off.
+
 ## Test menu
 
 Press **`** (backquote), or choose *Test menu* in the pause menu. It pauses the game and frees the
@@ -713,6 +744,7 @@ position; the test menu toggles it any time), plus these keys:
 ## Known gaps and next steps
 
 - **Combat depth**: ripostes and backstabs use the sword's animation for every weapon. Smithing raises damage only, not scaling.
+- **Bows and crouching**: no gamepad or touch button yet for two-handing or crouching. Bows use the weapon's stance when idle, and foes don't take cover from arrows.
 - **Camera**: it avoids terrain and stays inside the arena, but it can still clip through ruins and
   castle walls.
 - **Performance**: characters are merged into a few skinned meshes and distant things are culled

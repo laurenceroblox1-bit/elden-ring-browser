@@ -94,8 +94,9 @@ export function mergeSave(saved) {
   const owned = (g.owned ?? []).filter((id) => gearOf(id));
   if (!owned.includes(STARTING_WEAPON)) owned.unshift(STARTING_WEAPON);
   const ok = (id, slot) => (id && owned.includes(id) && gearOf(id).slot === slot ? id : null);
-  st.gear = { owned, right: ok(g.right, 'weapon') ?? STARTING_WEAPON, left: ok(g.left, 'shield'), rite: ok(g.rite, 'rite') };
+  st.gear = { owned, right: ok(g.right, 'weapon') ?? STARTING_WEAPON, left: ok(g.left, 'shield') ?? (WEAPONS[g.left]?.hands === 1 && g.left !== g.right ? ok(g.left, 'weapon') : null), rite: ok(g.rite, 'rite') };
   if (WEAPONS[st.gear.right].hands > 1) st.gear.left = null; // two hands on the weapon: no shield
+  st.artOf = typeof st.artOf === 'object' && st.artOf ? st.artOf : {};
   // Armour, talismans and their looks: only what you own, in the slot it fits.
   const ar = g.armour ?? {};
   st.gear.armour = {};

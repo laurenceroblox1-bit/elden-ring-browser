@@ -33,6 +33,8 @@ export const BINDINGS = {
   photo: ['KeyO'],
   quick: ['KeyU', 'TouchQuick'],
   wheel: ['KeyL'],
+  twoHand: ['Tab'], // take a one-handed weapon in both hands
+  crouch: ['KeyK'], // crouch (stealth)
   chat: ['Enter', 'NumpadEnter'],
   pause: ['Escape', 'KeyP', 'Pad9', 'TouchMenu'], // Start
   back: ['Pad1'], // B closes menus

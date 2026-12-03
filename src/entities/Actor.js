@@ -82,6 +82,24 @@ export class Actor {
     g.events.emit('poisoned', this);
   }
 
+  // ---------- bleeding ----------
+  // Cutting blows (hit.bleed) build toward 100; at 100 the wound opens: a burst of lost blood (a share of
+  // max health, much less for bosses). The buildup ebbs after a short pause.
+  addBleed(n) {
+    if (!this.alive || n <= 0) return;
+    const now = this.game.time;
+    if (this.bleedAt !== undefined && now - this.bleedAt > 2.5) this.bleed = Math.max(0, (this.bleed ?? 0) - (now - this.bleedAt - 2.5) * 18);
+    this.bleedAt = now;
+    this.bleed = Math.min(100, (this.bleed ?? 0) + n * (this.bleedResist ?? 1));
+    if (this.bleed < 100) return;
+    this.bleed = 0;
+    const g = this.game;
+    g.particles.emit({ x: this.pos.x, y: this.pos.y + this.height * 0.6, z: this.pos.z, count: 40, speed: 5, up: 2, color: 0xc0201a, color2: 0x701010, life: [0.3, 0.8], size: [0.08, 0.2], gravity: 6, drag: 1.5, jitter: this.radius });
+    g.audio.play('riposte');
+    g.events.emit('bleed', this);
+    this.takeHit({ dmg: this.maxHp * (this.isBoss ? 0.06 : 0.15) + 22, poise: 20, dirX: 0, dirZ: 0, unblockable: true, status: 'bleed' });
+  }
+
   // Remedies (the Mosswort item, a shrine's rest) clear both.
   cure() {
     this.burn = this.burning = this.poison = this.poisoned = 0;

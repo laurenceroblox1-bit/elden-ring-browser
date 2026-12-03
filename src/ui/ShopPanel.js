@@ -3,6 +3,7 @@
 import { SHIELDS } from '../data/weapons.js';
 import { ARMOUR, TALISMANS } from '../data/armour.js';
 import { CONSUMABLES } from '../data/consumables.js';
+import { ARROWS } from '../data/combat.js';
 
 export const WARES = [
   { id: 'firebomb', name: CONSUMABLES.firebomb.name, desc: CONSUMABLES.firebomb.desc, price: CONSUMABLES.firebomb.price },
@@ -12,6 +13,7 @@ export const WARES = [
   { id: 'stamina_tonic', name: CONSUMABLES.stamina_tonic.name, desc: CONSUMABLES.stamina_tonic.desc, price: CONSUMABLES.stamina_tonic.price },
   { id: 'mosswort', name: CONSUMABLES.mosswort.name, desc: CONSUMABLES.mosswort.desc, price: CONSUMABLES.mosswort.price },
   { id: 'fire_oil', name: CONSUMABLES.fire_oil.name, desc: CONSUMABLES.fire_oil.desc, price: CONSUMABLES.fire_oil.price },
+  ...['fire_arrow', 'frost_arrow', 'venom_arrow', 'barbed_arrow'].map((id) => ({ id, name: `${ARROWS[id].name} ×5`, desc: ARROWS[id].desc, price: ARROWS[id].price * 5, pack: 5 })),
   { id: 'lantern_tear', name: 'Lantern Tear', desc: 'A drop of light that does not fall. Pour it into your flask at a shrine (Craft). "Found it in a dead man\'s hand. He didn\'t need it."', price: 4000, max: 2 },
   { id: 'stone', name: 'Smithing Stone', desc: 'For Hessa\'s anvil in the Sunken Forge. "Dug out of the Wastes by someone braver than me."', price: 500 },
   { id: 'seed', name: 'Flask Seed', desc: 'A hard green seed that swells in water. Your flask holds one more draught for each (two at most).', price: 2500, max: 2 },
@@ -86,7 +88,10 @@ export class ShopPanel {
       g.hud.toast('Your flask holds one more draught.', 'item');
       g.audio.play('pickup');
     } else if (w.gear) g.giveGear(w.id);
-    else g.giveItem(w.id);
+    else {
+      g.giveItem(w.id);
+      if (w.pack) g.state.inventory[w.id] += w.pack - 1;
+    }
     g.save();
     this.render();
   }

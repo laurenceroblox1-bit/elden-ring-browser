@@ -2,6 +2,7 @@
 import { upgradeMult, levelName } from '../data/smithing.js';
 import * as THREE from '../lib/three.js';
 import { ITEMS } from '../data/items.js';
+import { ARROWS } from '../data/combat.js';
 import { WEAPONS, SHIELDS, speedLabel } from '../data/weapons.js';
 import { ARTS, RITES } from '../data/abilities.js';
 import { levelOf, levelCost, Save, SLOTS as SAVE_SLOTS } from '../systems/Save.js';
@@ -332,6 +333,11 @@ export class HUD {
         game.equip(b.dataset.for, b.dataset.equip || null);
       } else if (b.dataset.tmog !== undefined) {
         game.setTransmog(b.dataset.tslot, b.dataset.tmog || null);
+      } else if (b.dataset.art) {
+        game.setArt(game.state.gear.right, b.dataset.art);
+        game.audio.play('ui');
+      } else if (b.dataset.twohand !== undefined) {
+        game.toggleTwoHand();
       }
       this.renderEquipment();
     });    $('#btn-leave').addEventListener('click', () => game.closeModal());
@@ -477,10 +483,10 @@ export class HUD {
     const g = this.game;
     const gear = g.state.gear;
     const p = g.player;
-    const twoHanded = WEAPONS[gear.right].hands > 1;
+    const twoHanded = WEAPONS[gear.right].hands > 1 || !!g.state.twoHand;
     const nameOf = (slot) => {
-      if (slot === 'right') return WEAPONS[gear.right].name;
-      if (slot === 'left') return twoHanded ? 'Both hands on the weapon' : gear.left ? SHIELDS[gear.left].name : 'Nothing';
+      if (slot === 'right') return WEAPONS[gear.right].name + (g.state.twoHand && WEAPONS[gear.right].hands === 1 ? ' (both hands)' : '');
+      if (slot === 'left') return twoHanded ? 'Both hands on the weapon' : gear.left ? (SHIELDS[gear.left] ?? WEAPONS[gear.left])?.name ?? 'Nothing' : 'Nothing';
       if (slot === 'rite') return gear.rite ? RITES[gear.rite].name : 'None prepared';
       if (slot[0] === 't') return TALISMANS[gear.talismans?.[+slot[1]]]?.name ?? 'Empty';
       return ARMOUR[gear.armour?.[slot]]?.name ?? 'Nothing';
@@ -528,13 +534,23 @@ export class HUD {
         const [sw, dw] = { great: [1, 0.25], maul: [1.1, 0.1], blade: [0.55, 0.8], spear: [0.6, 0.7], fangs: [0.2, 1.1] }[w.stance] ?? [0.7, 0.5];
         const m = (1 + ((str - 10) * sw + ((g.state.stats.dexterity ?? 10) - 10) * dw) * 0.05 * w.scale) * upgradeMult(lvl) * (1 + (p.mods?.dmg ?? 0));
         return row(id, levelName(w.name, lvl), `${w.type} · ${w.hands > 1 ? 'two hands' : 'one hand'}`, [
-          ['Damage', `${Math.round(w.moves.light1.dmg * m)} / ${Math.round(w.moves.heavy.dmg * m)}`],
+          w.bow ? ['Arrow', `${Math.round(w.bow.dmg * m)} / ${Math.round(w.bow.dmg * w.moves.heavy.shoot * m)} drawn`] : ['Damage', `${Math.round(w.moves.light1.dmg * m)} / ${Math.round(w.moves.heavy.dmg * m)}`],
           ['Speed', speedLabel(w)],
-          ['Reach', `${w.moves.light1.reach.toFixed(1)} m`],
+          w.bow ? ['Range', `${Math.round(w.bow.speed)} m/s`] : ['Reach', `${w.moves.light1.reach.toFixed(1)} m`],
           ['Guard', pct(w.guard.absorb)],
-          ['Art', `${art.name} · ${art.focus} focus`],
+          ...(w.catalyst ? [['Catalyst', `${w.catalyst === 'sorcery' ? 'Sorceries' : 'Rites'} +${Math.round(w.catBoost * 100)}%`]] : []),
+          ...(w.bleed ? [['Bleed', w.bleed]] : []),
+          ['Art', art ? `${art.name} · ${art.focus} focus` : w.bow ? 'C picks the arrow' : 'None'],
         ], w.desc);
       }).join('');
+      // The weapon in hand: hold it in both hands, and give it another art you've learned.
+      const W = WEAPONS[gear.right];
+      if (W.hands === 1) rows += `<div class="tmog-row"><span>Grip:</span><button class="chip${g.state.twoHand ? '' : ' on'}" data-twohand="">One hand</button><button class="chip${g.state.twoHand ? ' on' : ''}" data-twohand="">Both hands (Tab)</button></div>`;
+      const arts = g.learnedArts();
+      if (!W.legendary && W.art && arts.length > 1) {
+        const now = g.state.artOf?.[gear.right] ?? W.art;
+        rows += `<div class="tmog-row"><span>Art of the ${W.name}:</span>${arts.map((a) => `<button class="chip${a === now ? ' on' : ''}" data-art="${a}">${ARTS[a].name}</button>`).join('')}</div>`;
+      }
     } else if (kind === 'shield') {
       const why = twoHanded ? 'Needs a one-handed weapon' : '';
       rows = row('', 'Nothing', 'Block with your weapon', [['Guard', pct(WEAPONS[gear.right].guard.absorb)], ['Parry', `${WEAPONS[gear.right].guard.parryWindow.toFixed(2)} s`]], '', '')
@@ -546,6 +562,13 @@ export class HUD {
             ['Parry', `${gs.parryWindow.toFixed(2)} s`],
             ['Guard walk', gs.speed ? 'Slow' : 'Normal'],
           ], sh.desc, why);
+        }).join('')
+        // Or a second one-handed weapon: paired light attacks, or a staff or seal for casting.
+        + gear.owned.filter((id) => WEAPONS[id]?.hands === 1 && id !== gear.right).map((id) => {
+          const w = WEAPONS[id];
+          return row(id, w.name, `Off hand · ${w.type}`, [
+            [w.catalyst ? 'Catalyst' : 'Paired', w.catalyst ? `${w.catalyst === 'sorcery' ? 'Sorceries' : 'Rites'} +${Math.round(w.catBoost * 100)}%` : `+${Math.round(w.moves.light1.dmg * 0.5)} per light attack`],
+          ], '', why);
         }).join('');
     } else {
       rows = row('', 'None', 'No rite prepared', null, '')
@@ -554,7 +577,7 @@ export class HUD {
           return row(id, r.name, r.type, [['Focus', r.focus], ['Cooldown', `${r.cooldown} s`]], r.desc);
         }).join('');
     }
-    const EMPTY = { shield: 'You carry no shield yet.', rite: 'You know no rites yet. They are found in the Vale, and earned.', armour: 'You own nothing for this slot yet. Armour lies about the Vale, and traders sell it.', talisman: 'You own no talismans yet. Look for them on the road.' };
+    const EMPTY = { shield: 'You carry no shield yet. A second one-handed weapon can go in this hand too.', rite: 'You know no rites yet. They are found in the Vale, and earned.', armour: 'You own nothing for this slot yet. Armour lies about the Vale, and traders sell it.', talisman: 'You own no talismans yet. Look for them on the road.' };
     if (!owned.length && EMPTY[kind]) rows += `<p class="empty">${EMPTY[kind]}</p>`;
     this.el.eqList.innerHTML = rows;
     const b = computeBuild(g.state), R = ROLLS[b.roll];
@@ -564,6 +587,7 @@ export class HUD {
       <span>Roll <b class="load-${b.roll}">${R.label}</b></span>
       <span>Absorb <b>${pct(b.mods.absorb)}</b></span><span>Poise <b>${p.maxPoise}</b></span>
       <span>Health <b>${p.maxHp}</b></span><span>Focus <b>${Math.floor(p.focus)} / ${p.maxFocus}</b></span>
+      <span class="eq-res" title="How much of each status reaches you">Resist ${[['Bleed', p.bleedResist], ['Frost', p.frostResist], ['Burn', p.burnResist], ['Poison', p.poisonResist]].map(([k, v]) => `${k} <b>${Math.round((1 - (v ?? 1)) * 100)}%</b>`).join(' ')}</span>
       <span class="equip-tip">${sets.length ? sets.join(' · ') : 'Damage is light / heavy. Strength helps heavy weapons, Dexterity quick ones. Carry under 70% of your load to roll well.'}</span>`;
   }
 
@@ -618,7 +642,7 @@ export class HUD {
         <div class="split"><span>Focus flasks</span>${Array.from({ length: st.flasksMax }, (_, i) => `<button class="chip${i === split ? ' on' : ''}" data-split="${i}">${i}</button>`).join('')}<span class="muted">${p.flasksMax} health · ${p.focusFlasksMax} focus</span></div>
       </div>
       <div class="craft-list">${RECIPES.map((r) => {
-        const it = CONSUMABLES[r.id];
+        const it = CONSUMABLES[r.id] ?? ITEMS[r.id];
         return `<button class="craft-row" data-craft="${r.id}" ${c.canCraft(r) ? '' : 'disabled'}>
           <span class="eq-item-head"><b>${it.name}${r.makes > 1 ? ` ×${r.makes}` : ''}</b><span>Have ${inv[r.id] ?? 0}</span></span>
           <span class="craft-need">${need(r.needs)}</span><span class="eq-desc">${it.desc}</span></button>`;
@@ -886,17 +910,17 @@ export class HUD {
   _gear() {
     const p = this.game.player;
     const lvl = this.game.state.upgrades?.[p.weaponId] ?? 0;
-    const key = `${p.weaponId}|${p.shieldId}|${p.riteId}|${lvl}`;
+    const key = `${p.weaponId}|${p.shieldId}|${p.offhandId}|${p.twoHanding}|${p.art?.name}|${p.riteId}|${lvl}|${p.weapon.bow ? p.arrowKind() + (this.game.state.inventory[p.arrowKind()] ?? '') : ''}`;
     if (key !== this.gearKey) {
       this.gearKey = key;
       this.el.gearR.textContent = levelName(p.weapon.name, lvl);
-      this.el.gearL.textContent = p.weapon.hands > 1 ? 'Both hands' : p.shield ? p.shield.name : 'Nothing';
+      this.el.gearL.textContent = p.weapon.hands > 1 || p.twoHanding ? 'Both hands' : p.shield ? p.shield.name : p.offhand ? p.offhand.name : 'Nothing';
       const set = (ab, def) => {
         ab.name.textContent = def ? def.name : 'No rite';
         ab.cost.textContent = def ? `${def.focus}` : '';
         ab.cost.title = def ? `${def.focus} focus` : '';
       };
-      set(this.el.art, p.art);
+      set(this.el.art, p.weapon.bow ? { name: `${ARROWS[p.arrowKind()].name}${p.arrowKind() === 'arrow' ? '' : ` ×${this.game.state.inventory[p.arrowKind()]}`}`, focus: '' } : p.art);
       set(this.el.rite, p.rite);
     }
     const show = (ab, def, cd) => {
