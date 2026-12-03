@@ -12,6 +12,8 @@
 //   burnRes, frostRes, poisonRes, bleedRes   less buildup of each status taken (0.3 = 30% less)
 //   load       added to the equip load you can carry
 
+import { KEEPSAKES } from './story.js';
+
 // Armour: [id] = { name, slot, set, weight, absorb, poise, mods, vis, color, desc }.
 // `vis` is how the piece is drawn (models/look.js armourVisual); `color` tints it.
 const piece = (name, slot, set, weight, absorb, poise, mods, vis, color, desc) => ({ name, slot, set, weight, absorb, poise, mods, vis, color, desc });
@@ -69,6 +71,8 @@ export const SETS = {
 
 // Talismans: four slots. [id] = { name, weight, mods, desc }.
 export const TALISMANS = {
+  // The keepsakes of the six who gave themselves (data/story.js).
+  ...KEEPSAKES,
   long_road: { name: 'Ring of the Long Road', weight: 0.5, mods: { stamina: 15 }, desc: 'A plain iron ring worn smooth by a pilgrim\'s thumb. You walk further before you tire.' },
   heartstone: { name: 'Heartstone', weight: 1, mods: { hp: 80 }, desc: 'A red stone that beats, faintly, like a second heart.' },
   moonstone: { name: 'Moonstone Pendant', weight: 0.5, mods: { focus: 20 }, desc: 'Cold to the touch even in summer. Your mind runs deeper with it on.' },

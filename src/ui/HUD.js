@@ -11,6 +11,7 @@ import { EnemyBars } from './EnemyBars.js';
 import { ARMOUR, TALISMANS, TALENTS, SETS, CLASSES } from '../data/armour.js';
 import { computeBuild, ROLLS, talentPoints } from '../systems/Build.js';
 import { CONSUMABLES, MATERIALS, RECIPES, INFUSIONS, TEAR_MAX, tearMult } from '../data/consumables.js';
+import { SACRIFICES } from '../data/story.js';
 
 export const CONTROLS = [
   ['W A S D', 'Move'],
@@ -430,7 +431,7 @@ export class HUD {
       </article>`;
     this.$('.journal-body').innerHTML = `${tabs}
       <div class="jcol">${entries.length ? entries.map(quest).join('') : '<p class="empty">No quests yet. Talk to the people of the Vale, and read the notice by the first shrine.</p>'}</div>
-      <div class="jcol items"><h3>Key items</h3>${items.length ? items.map(([id]) => `<div class="item"><b>${ITEMS[id]?.name ?? id}</b><p>${ITEMS[id]?.desc ?? ''}</p></div>`).join('') : '<p class="empty">Nothing yet.</p>'}</div>`;
+      <div class="jcol items">${(g.state.fallen ?? []).length ? `<h3>The Tithe</h3>${g.state.fallen.map((id) => `<div class="item fallen"><b>${SACRIFICES[id].name}</b><p>${SACRIFICES[id].epitaph}</p></div>`).join('')}` : ''}<h3>Key items</h3>${items.length ? items.map(([id]) => `<div class="item"><b>${ITEMS[id]?.name ?? id}</b><p>${ITEMS[id]?.desc ?? ''}</p></div>`).join('') : '<p class="empty">Nothing yet.</p>'}</div>`;
   }
 
   _renderBestiary(tabs) {

@@ -468,6 +468,30 @@ Fire hurts her badly. She leaves the **Moonbeam** rite.
 
 The data lives in `src/data/armour.js` (armour, sets, talismans, talents and classes). The modifiers are summed in `src/systems/Build.js`, and `Player.refreshBuild()` applies them. Armour models are in `src/models/armour.js`, and the creator is in `src/ui/Creator.js`.
 
+## The story: the Tithe
+
+The story runs through the whole journey. Its text is in `src/data/story.js` and `src/systems/Story.js` plays it.
+
+- **The Ashfall and the Hollow Bell.** Long ago a grey sleep, the Ashfall, came down out of the sky. The monks of the eastern spire cast a bell to hold it back. In every age one person, the Tithe, took the rope and never came down. Forty years ago the Ringer stopped asking, and the bell began to take whoever stood nearest. You are the last tithe it called, and you woke instead.
+- **Prologue.** A letterboxed scene plays when a new journey begins.
+- **The Ringer's dreams.** After a turning point, the next time you rest at a shrine the Ringer speaks to you in your sleep. The turning points are: the Warden, the Winter Lantern, the Ossuary Queen, and all five great ones.
+- **The Tithe: six who give themselves.** Each person below steps forward once two things are true: their great foe is dead, and every quest they gave you is finished. They wait to tell you, and a toast says when someone has something to say.
+
+  | Who | After | What they do |
+  |---|---|---|
+  | Sister Ilse | Vharra | sings the Gate's dead to sleep |
+  | Brannoc | Sir Corvel | walks east to bring his captain home |
+  | Ormund | Saelith | breaks the frozen sluice from inside |
+  | Hessa | Ashmaw | pours her own fire into the anvil |
+  | Old Wenna | Morrow | rings Saltmarrow home one last time |
+  | Brother Aldous | Vaelor | prays the spire's mist open |
+
+  Each leaves a **keepsake talisman** and a **memorial stone** where they stood; you can read its epitaph. The journal lists them under "The Tithe".
+- **The end.** When the Bell-Ringer falls, he speaks one last time and you choose:
+  - **Take the rope:** *The Unbound Tithe*.
+  - **Let the bell fall silent:** *Grey Dawn*.
+  - **Speak their names:** *The Tithe Is Paid*. This choice only appears if all six gave themselves.
+
 ## Consumables, crafting and legendary weapons
 
 - **The belt.** The belt holds every consumable you carry. **L** picks the next item and **U** uses it; the HUD shows it under your rite. There are three kinds:

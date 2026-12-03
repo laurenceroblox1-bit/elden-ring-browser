@@ -57,6 +57,8 @@ import { ARMOUR_SLOTS, talentPoints } from '../systems/Build.js';
 import { applyArmour } from '../models/armour.js';
 import { Creator } from '../ui/Creator.js';
 import { Crafting } from '../systems/Crafting.js';
+import { Story } from '../systems/Story.js';
+import { ENDINGS, SACRIFICES } from '../data/story.js';
 
 const tmp = new THREE.Vector3();
 const SCREENS = new Set(['pause', 'journal', 'shrine', 'equipment']); // modals with their own HUD screen
@@ -121,7 +123,7 @@ export class Game {
     // The Hollow Bell: each great one's death is a step towards it; the last fight ends the journey.
     this.events.on('bossDefeated', (id) => {
       this._checkBell();
-      if (id === 'bellringer') this.after(9, () => this.showEnding());
+      if (id === 'bellringer') this.after(9, () => this.story.finale((ending) => this.showEnding(ending)));
     });
     this.interactions = new Interactions(this);
     this.player = new Player(this);
@@ -152,6 +154,7 @@ export class Game {
     this.credits = new Credits(this.hud.root, this);
     this.creator = new Creator(this.hud.root, this);
     this.crafting = new Crafting(this);
+    this.story = new Story(this.hud.root, this);
     this.touch = new Touch(this.hud.root, this);
 
     // Title backdrop: the first shrine, lit, with the Unbound standing by it.
@@ -173,7 +176,7 @@ export class Game {
     for (const s of this.world.shrines.values()) {
       I.add({ x: s.x, z: s.z, radius: 3.2, label: () => (s.lit ? 'Rest at the lantern' : 'Kindle the lantern'), action: () => (s.lit ? this.rest(s) : this.kindle(s)) });
     }
-    for (const n of NPCS) I.add({ x: n.x, z: n.z, radius: 2.8, label: () => `Talk to ${n.name}`, action: () => this.talk(n.id) });
+    for (const n of NPCS) I.add({ x: n.x, z: n.z, radius: 2.8, enabled: () => !this.story?.fallen(n.id), label: () => `Talk to ${n.name}`, action: () => this.talk(n.id) });
     // The Undercroft: the keep's stair down, and the same stair back up.
     // Multiplayer: a hand up for a friend who's down (the prompt follows them).
     const game = this;
@@ -301,7 +304,7 @@ export class Game {
     this.after(1.5, () => this.quests.start('warden'));
     if (this.settings.get('tutorial')) this.after(1.0, () => this.tutorial.start());
     else this.after(4.5, () => this.hud.toast('Kindle the lantern beside you with E. Press J for your journal.'));
-    this.save();
+    this.save();    this.story.prologue();
   }
 
   // New Game+: the next journey through the Vale. You keep your level, gear, upgrades, ash, items and
@@ -356,18 +359,20 @@ export class Game {
   }
 
   // The end of the journey: a card over the world, then back to exploring.
-  showEnding() {
+  showEnding(endingId = this.state.ending) {
     if (this.endingShown) return;
     this.endingShown = true;
+    const E = ENDINGS[endingId];
     const st = this.state, f = st.flags;
     const bosses = ['wardenDead', 'motherDead', 'trollDead', 'saelithDead', ...GREAT_ONES.map(([k]) => k), 'bellDead'].filter((k) => f[k]).length;
     const el = document.createElement('section');
     el.className = 'screen ending-screen';
     el.innerHTML = `
       <div class="panel ending-panel" role="dialog" aria-label="The journey's end">
-        <h2>The Bell Is Silent</h2>
-        <p>The Bell-Ringer lies broken under the spire, and the Hollow Bell will never toll again. The Warden's gate stands open, the Rimewold thaws, the Old Fire is out, the tide runs clean, the Hollows grow back, the dunes are quiet and the storm has broken.</p>
-        <p>The Vale is free. Thank you for playing.</p>
+        <p class="eyebrow">Ending</p>
+        <h2>${E ? E.title : 'The Bell Is Silent'}</h2>
+        <p>${E ? E.text[E.text.length - 1] : 'The Bell-Ringer lies broken under the spire, and the Hollow Bell will never toll again.'}</p>
+        <p class="ending-fallen">${(st.fallen ?? []).length ? `Remembered: ${(st.fallen ?? []).map((id) => SACRIFICES[id].name).join(', ')}.` : ''} Thank you for playing.</p>
         <ul class="ending-stats">
           <li><b>${bosses}</b><span>great foes felled</span></li>
           <li><b>${levelOf(st.stats)}</b><span>level</span></li>
@@ -407,6 +412,7 @@ export class Game {
       if (!taken.includes(i)) this.spawnPickup('smithing_stone', st.x, st.z, () => taken.includes(i) || taken.push(i));
     });
     this.crafting.enterWorld();
+    this.story.enterWorld();
     if (st.remnant) this.spawnRemnant(st.remnant.x, st.remnant.z, st.remnant.amount);
     else this._removeRemnant();
     if (st.flags.wardenDead) {
@@ -751,11 +757,15 @@ export class Game {
     p.focus = p.maxFocus;
     this.crafting.regrow();
     this.save();
-    this.openModal('shrine', true);
-    this.hud.openShrine(s);
+    // A dream first if the Ringer has something to say (data/story.js), then the shrine.
+    this.story.onRest(() => {
+      this.openModal('shrine', true);
+      this.hud.openShrine(s);
+    });
   }
 
   talk(id) {
+    if (this.story?.talk(id)) return; // their time has come (data/story.js SACRIFICES)
     const d = DIALOGUE[id](this);
     this.talkingTo = id;
     this.openModal('dialogue');
@@ -1135,6 +1145,7 @@ export class Game {
   _menuRoot() {
     if (this.mode !== 'playing') return this.hud.el.title;
     if (SCREENS.has(this.modal)) return this.hud.el[this.modal];
+    if (this.modal === 'story') return this.story.el;
     return this.panels[this.modal]?.root ?? null;
   }
 
@@ -1183,6 +1194,9 @@ export class Game {
     if (!used) switch (this.modal) {
       case 'dialogue':
         if (i.pressed('interact') || i.pressed('roll') || i.pressed('light')) this.hud.advanceDialogue();
+        break;
+      case 'story':
+        if (i.pressed('interact') || i.pressed('roll') || i.pressed('light')) this.story.advance();
         break;
       case 'journal': shut('journal', 'pause', 'back'); break;
       case 'pause': shut('pause', 'back'); break;
@@ -1352,6 +1366,7 @@ export class Game {
       this._checkFeats(dt);
       this.tutorial.update(dt);
       this.crafting.update(dt);
+      this.story.update(dt);
       this._ambient(dt, this.player.pos);
       this._waypointCheck();
     } else if (this.modal === 'dialogue') {
